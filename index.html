@@ -30,7 +30,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="coach">AI Coach</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
 
 <section class="tab active" id="home">
 <div class="grid">
@@ -46,7 +46,26 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h2>Quick watchlist</h2><div id="watchlist" class="muted">Loading popular contracts…</div></div>
 </section>
 
-<section class="tab" id="watch">
+<section class="tab" id="coach">
+<div class="card"><h2>AI trade decision engine · BTCUSD coach</h2>
+<div class="muted">Transparent rule-based analysis of live Delta candles. This is not a machine-learning model and does not place orders.</div>
+<div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 5m · 15m · 1h · 4h · 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Enable smart alerts</button></div>
+<div id="coachStatus" class="muted" style="margin-top:8px">Run multi-timeframe analysis to build a trade plan.</div>
+<div class="grid" style="margin-top:10px">
+<div class="card"><h3>Decision</h3><div class="value amber" id="coachDecision">WAIT</div></div>
+<div class="card"><h3>Confluence score</h3><div class="value" id="coachScore">—</div><div class="muted">Conditions met, not win probability</div></div>
+<div class="card"><h3>Entry reference</h3><div class="value" id="coachEntry">—</div></div>
+<div class="card"><h3>Stop loss</h3><div class="value" id="coachStop">—</div></div>
+<div class="card"><h3>Target 1 · 2R</h3><div class="value" id="coachTarget1">—</div></div>
+<div class="card"><h3>Target 2 · 3R</h3><div class="value" id="coachTarget2">—</div></div>
+</div>
+<div class="muted" id="coachReason">No setup evaluated yet.</div>
+</div>
+<div class="card"><h2>Multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
+<div class="card"><h2>Liquidity sweep & false-breakout checks</h2><div id="liquidityRead" class="muted">Waiting for 5m and 15m candle data.</div></div>
+<div class="card"><h2>Setup conditions</h2><div id="coachChecklist" class="muted">Run analysis to see which conditions are met.</div></div>
+<div class="note">A score counts rule conditions that currently align; it is not a statistical probability or guarantee. Entry/stop/targets are indicative technical levels. Validate spread, fees, funding, contract multiplier, available margin and liquidation price. No trade is suggested if data is stale, incomplete or mixed.</div>
+</section><section class="tab" id="watch">
 <div class="card"><h2>Find Delta contracts</h2><label>Search product symbol or underlying</label><input id="search" placeholder="BTC, ETH, SOL, BTC options…" oninput="renderProducts()">
 <div id="products" class="tablewrap" style="margin-top:10px"></div>
 <div class="note">Choose a live contract from the product list. Product availability, expiry, contract multiplier and margin rules can differ. Verify contract specifications on Delta before trading.</div></div>
@@ -181,7 +200,7 @@ async function loadCandles(){
  drawChart();analyze();
  }catch(e){$('chartNote').textContent='Candle history unavailable: '+e.message+'. Live ticker can still work.'}
 }
-function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…';loadYearAnalysis()}
+function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…';loadYearAnalysis();if($('coach').classList.contains('active'))runMultiTimeframe()}
 $('resolution').onchange=()=>{candles=[];sendSubscribe(current,$('resolution').value);loadCandles()};
 function drawChart(){
  const c=$('chart'),ctx=c.getContext('2d'),w=c.clientWidth||320,h=250,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
@@ -200,6 +219,72 @@ function analyze(){
  $('signal').innerHTML=`<b class="${view.startsWith('BULL')?'green':view.startsWith('BEAR')?'red':'amber'}">${view}</b><br>${reason}<br><span class="muted">Wait for price-action confirmation and define invalidation before considering any trade.</span>`;
  $('analysisText').innerHTML=`<b>${view}</b><br>${reason}<br>Candles analyzed: ${candles.length}. This is a simple moving-average context only. It does not assess funding, liquidation distance, fees, order-book depth or event risk.`;
 }
+
+// Multi-timeframe decision engine: deterministic rules, not a generative AI forecast.
+const coachFrames=[['5m','5m',240],['15m','15m',240],['1h','1h',240],['4h','4h',240],['1D','1d',240]];
+let coachData={},coachLastSignal='',smartAlerts=false,coachBusy=false;
+async function fetchFrame(symbol,res,count){
+ const end=Math.floor(Date.now()/1000),mins={'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440}[res];
+ const start=end-mins*60*count;
+ const r=await fetch('/api/candles?symbol='+encodeURIComponent(symbol)+'&resolution='+res+'&start='+start+'&end='+end,{cache:'no-store'});
+ const d=await r.json();if(!r.ok)throw Error(d.detail||res+' candles unavailable');
+ return (d.result||d.candles||[]).map(candleFromApi).filter(x=>x.close>0&&Number.isFinite(x.close)).sort((a,b)=>a.time-b.time);
+}
+function coachLiquidity(rows){
+ if(!rows||rows.length<30)return {text:'Insufficient candles to assess liquidity sweeps.',bull:false,bear:false};
+ const sw=swingPoints(rows,3,3),hi=sw.highs.at(-1),lo=sw.lows.at(-1),last=rows.at(-1),recent=rows.slice(-3);
+ const bull=!!lo&&recent.some(c=>c.low<lo.price&&c.close>lo.price);
+ const bear=!!hi&&recent.some(c=>c.high>hi.price&&c.close<hi.price);
+ return {bull,bear,high:hi?.price,low:lo?.price,text:(bull?'Bullish sell-side liquidity sweep and reclaim detected. ':'')+(bear?'Bearish buy-side liquidity sweep and rejection detected. ':'')+(!bull&&!bear?'No confirmed sweep/reclaim in the latest three candles. ':'')+'Recent swing high: '+(hi?n(hi.price):'—')+' · swing low: '+(lo?n(lo.price):'—')+'.'};
+}
+function frameBias(rows){
+ if(!rows||rows.length<60)return {bias:'Insufficient data',last:null,rsi:null,emaFast:null,emaSlow:null};
+ const cl=rows.map(x=>x.close),fast=ema(cl.slice(-100),20),slow=ema(cl.slice(-150),50),last=cl.at(-1),rsi=rsiValue(cl,14);
+ return {bias:fast>slow&&last>fast?'Bullish':fast<slow&&last<fast?'Bearish':'Neutral',last,rsi,emaFast:fast,emaSlow:slow};
+}
+function renderCoach(){
+ const f=coachData,keys=['5m','15m','1h','4h','1D'],biases={};keys.forEach(k=>biases[k]=frameBias(f[k]||[]));
+ const rows=keys.map(k=>({k,...biases[k]}));
+ $('mtfTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Timeframe</th><th>Trend</th><th>Last close</th><th>RSI 14</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.k+'</td><td class="'+(x.bias==='Bullish'?'green':x.bias==='Bearish'?'red':'amber')+'">'+x.bias+'</td><td>'+n(x.last)+'</td><td>'+n(x.rsi)+'</td></tr>').join('')+'</tbody></table></div>';
+ const liq5=coachLiquidity(f['5m']),liq15=coachLiquidity(f['15m']);
+ $('liquidityRead').textContent='5m: '+liq5.text+' 15m: '+liq15.text;
+ const bullHTF=['1h','4h','1D'].every(k=>biases[k].bias==='Bullish'),bearHTF=['1h','4h','1D'].every(k=>biases[k].bias==='Bearish');
+ const bullLTF=['5m','15m'].every(k=>biases[k].bias==='Bullish'),bearLTF=['5m','15m'].every(k=>biases[k].bias==='Bearish');
+ const lastRows=f['5m']||[],last=lastRows.at(-1),atr=atrValue(lastRows,14),swing=swingPoints(lastRows,3,3),latestHigh=swing.highs.at(-1),latestLow=swing.lows.at(-1);
+ const bullishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=45&&biases['15m'].rsi<=70;
+ const bearishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=30&&biases['15m'].rsi<=55;
+ const bullBreak=!!latestHigh&&last&&last.close>latestHigh.price,bearBreak=!!latestLow&&last&&last.close<latestLow.price;
+ const bullChecks=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak].filter(Boolean).length;
+ const bearChecks=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak].filter(Boolean).length;
+ let decision='WAIT',side=0,score=Math.max(bullChecks,bearChecks),reason='Timeframes are mixed or there is not enough confirmation. Wait for a cleaner setup.';
+ if(bullChecks>=4&&bullHTF&&bullLTF){decision='BUY SETUP';side=1;reason='Higher and lower timeframes align bullishly with at least four rule checks.'}
+ else if(bearChecks>=4&&bearHTF&&bearLTF){decision='SELL SETUP';side=-1;reason='Higher and lower timeframes align bearishly with at least four rule checks.'}
+ const entry=last?.close,rawStop=side===1?(latestLow?.price??entry-(atr||0)*1.2):side===-1?(latestHigh?.price??entry+(atr||0)*1.2):null;
+ const stop=side&&rawStop&&((side===1&&rawStop<entry)||(side===-1&&rawStop>entry))?rawStop:(side?entry-side*(atr||entry*.005)*1.2:null);
+ const risk=side?Math.abs(entry-stop):null,t1=side?entry+side*risk*2:null,t2=side?entry+side*risk*3:null;
+ $('coachDecision').textContent=decision;$('coachDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
+ $('coachScore').textContent=score+'/5';$('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
+ const labels=['1h + 4h + 1D trend alignment','5m + 15m trend alignment','15m RSI momentum filter','Liquidity sweep and reclaim','5m break of recent swing structure'];
+ const checks=side===1?[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak]:side===-1?[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak]:bullChecks>=bearChecks?[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak]:[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak];
+ $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
+ $('coachReason').textContent=reason+(side?' Indicative levels use the latest 5m close, recent swing invalidation and a 2R/3R target. Confirm costs and liquidation distance.':'');
+ $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+lastRows.length+' 5m candles';
+ if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'Confluence '+score+'/5 · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
+ if(!side)coachLastSignal='';
+}
+async function runMultiTimeframe(){
+ if(coachBusy)return;coachBusy=true;$('coachStatus').textContent='Downloading synchronized Delta candles for five timeframes…';
+ try{const symbol=$('symbol').value.trim().toUpperCase()||current;const result=await Promise.all(coachFrames.map(async x=>[x[0],await fetchFrame(symbol,x[1],x[2])]));coachData=Object.fromEntries(result);renderCoach();}
+ catch(e){$('coachStatus').textContent='Analysis unavailable: '+e.message+' · Check live data and retry.';$('coachDecision').textContent='WAIT';$('coachReason').textContent='No setup: required timeframe data is incomplete.';}
+ finally{coachBusy=false;}
+}
+async function toggleSmartAlerts(){
+ if(!('Notification'in window)){alert('This browser does not support notifications. Keep the app open and check the AI Coach tab.');return}
+ if(!smartAlerts){let permission=Notification.permission;if(permission==='default')permission=await Notification.requestPermission();if(permission!=='granted'){alert('Allow notifications in your browser settings to receive setup alerts.');return}smartAlerts=true;$('alertToggle').textContent='Disable smart alerts';$('coachStatus').textContent='Smart alerts enabled. Keep this app open for browser notifications.';runMultiTimeframe();}
+ else{smartAlerts=false;$('alertToggle').textContent='Enable smart alerts';$('coachStatus').textContent='Smart alerts disabled.';}
+}
+function sendCoachAlert(title,body){if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body,tag:'delta-coach-'+current});}
+
 async function getProducts(){
  try{let r=await fetch('/api/products?contract_types=perpetual_futures,call_options,put_options&states=live&page_size=200'),d=await r.json();if(!r.ok)throw Error(d.detail);products=d.result||[];renderProducts();$('watchlist').innerHTML=products.filter(p=>p.contract_type==='perpetual_futures').slice(0,8).map(p=>`<div class="feedrow"><b>${esc(p.symbol)}</b><button class="small" onclick="selectProduct('${esc(p.symbol)}')">Open</button></div>`).join('')||'No live perpetual contracts returned.'}
  catch(e){$('products').textContent='Could not load products: '+e.message;$('watchlist').textContent='Product list unavailable.'}
@@ -298,5 +383,5 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();
+renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();setInterval(()=>{if(smartAlerts)runMultiTimeframe()},60000);
 </script></body></html>
