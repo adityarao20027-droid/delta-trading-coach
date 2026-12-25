@@ -104,6 +104,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="muted">The Trade Room-inspired 9/15 EMA pullback strategy for BTCUSD and XAUTUSD. Rule-based analysis only; no machine-learning prediction or order placement.</div>
 <div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 9/15 EMA setup · 5m / 15m / 1h / 4h / 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Smart alerts ON · Enable phone notifications</button></div>
 <div id="coachStatus" class="muted" style="margin-top:8px">Run multi-timeframe analysis to build a trade plan.</div>
+<div class="card" style="margin-top:10px"><h3>Live last traded price · <span id="coachLiveSymbol">BTCUSD</span></h3><div class="value" id="coachLivePrice">Waiting for live ticker…</div><div class="muted" id="coachLiveUpdated">Waiting for Delta Exchange price feed</div></div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Decision</h3><div class="value amber" id="coachDecision">WAIT</div></div>
 <div class="card"><h3>Confluence score</h3><div class="value" id="coachScore">—</div><div class="muted">Conditions met, not win probability</div></div>
@@ -326,6 +327,8 @@ function renderTicker(raw){
  const t=raw?.d?.[0]||raw||{};
  const price=t.last_price??t.close??t.ohlc?.[3]??t.m??t.mark_price??t.markPrice;
  $('price').textContent=price!=null?n(price):'—';$('selected').textContent=current+' · live ticker';
+ const coachPrice=$('coachLivePrice'),coachSymbol=$('coachLiveSymbol'),coachUpdated=$('coachLiveUpdated');
+ if(coachPrice&&price!=null&&Number.isFinite(Number(price))){coachPrice.textContent=n(price);coachSymbol.textContent=current;coachUpdated.textContent='Last updated '+new Date().toLocaleTimeString()+' · Delta Exchange live ticker';}
  const pct=t.change_24h??t.m24hc??t.mark_change_24h;
  $('change').textContent=pct!=null?n(pct)+'%':'—';$('change').className='value '+(Number(pct)>=0?'green':'red');
  $('mark').textContent=n(t.m??t.mark_price??t.markPrice);
