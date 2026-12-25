@@ -30,7 +30,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
 
 <section class="tab active" id="home">
 <div class="grid">
@@ -57,7 +57,31 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h2>Option metrics</h2><div id="greeks" class="muted">Greeks and IV appear when the selected live ticker is an option and Delta includes those fields in the ticker response.</div></div>
 </section>
 
-<section class="tab" id="risk">
+
+<section class="tab" id="year">
+<div class="card"><h2>Bitcoin · Previous 365 days</h2>
+<div class="muted">Daily historical candles from Delta Exchange. This reviews the previous year of market data; it does not imply future performance.</div>
+<div class="actions"><button class="primary" onclick="loadYearAnalysis()">Analyze last 365 days</button><span id="yearStatus" class="muted">Not loaded yet.</span></div>
+<div class="grid" style="margin-top:10px">
+<div class="card"><h3>Year change</h3><div class="value" id="yearChange">—</div></div>
+<div class="card"><h3>Year high</h3><div class="value" id="yearHigh">—</div></div>
+<div class="card"><h3>Year low</h3><div class="value" id="yearLow">—</div></div>
+<div class="card"><h3>Daily candles</h3><div class="value" id="yearCount">—</div></div>
+</div>
+<div class="card"><h2>Market structure read</h2><div id="structureRead" class="muted">Load one year of data to identify swing highs/lows, break of structure and change of character.</div></div>
+<div class="card"><h2>Technical levels & trend</h2><div id="yearLevels" class="muted">EMA 20/50/200 · RSI 14 · ATR 14 · swing support/resistance will appear here.</div></div>
+<div class="card"><h2>Trade plan checklist</h2><div id="tradePlan" class="muted">A setup will be shown only when the rule checklist aligns. Otherwise the default is WAIT.</div></div>
+<div class="note">Method: daily swing pivots (3 candles left/right), BOS/CHoCH from confirmed swing levels, EMA 20/50/200, RSI 14 and ATR 14. This is deterministic technical analysis, not AI and not a prediction. A BUY/SELL bias is a research alert, not an instruction. Validate on lower timeframes and use a hard stop.</div>
+</div>
+</section>
+<section class="tab" id="news">
+<div class="card"><h2>Latest Bitcoin & crypto headlines</h2><div class="muted">Headlines from public CoinDesk and Cointelegraph RSS feeds.</div>
+<div class="actions"><button class="primary" onclick="loadNews()">Refresh news</button><span id="newsStatus" class="muted"></span></div>
+<div id="newsList" style="margin-top:10px">Loading headlines…</div>
+<div class="note">News headlines can be incomplete, delayed or misleading. Open the original article, check publication time and corroborate major events. News sentiment is not treated as a standalone BUY/SELL signal.</div>
+</div>
+</section>
+\n<section class="tab" id="risk">
 <div class="card"><h2>Position risk calculator</h2><div class="row"><div><label>Account capital (₹)</label><input id="capital" type="number" value="50000"></div><div><label>Risk per trade (%)</label><input id="riskPct" type="number" value="0.5" step="0.1"></div></div>
 <div class="row"><div><label>Entry price</label><input id="entry" type="number" step="any"></div><div><label>Stop price</label><input id="stop" type="number" step="any"></div></div>
 <div class="row"><div><label>Contract multiplier / unit value</label><input id="multiplier" type="number" value="1" step="any"></div><div><label>Estimated costs + slippage (₹)</label><input id="costs" type="number" value="0" step="any"></div></div>
@@ -116,7 +140,7 @@ async function loadCandles(){
  drawChart();analyze();
  }catch(e){$('chartNote').textContent='Candle history unavailable: '+e.message+'. Live ticker can still work.'}
 }
-function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…'}
+function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…';loadYearAnalysis()}
 $('resolution').onchange=()=>{candles=[];sendSubscribe(current,$('resolution').value);loadCandles()};
 function drawChart(){
  const c=$('chart'),ctx=c.getContext('2d'),w=c.clientWidth||320,h=250,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
@@ -142,7 +166,49 @@ async function getProducts(){
 function renderProducts(){let q=($('search').value||'').toUpperCase(),arr=products.filter(p=>(p.symbol||'').toUpperCase().includes(q)||(p.underlying_asset?.symbol||'').toUpperCase().includes(q)).slice(0,100);$('products').innerHTML=arr.length?'<table><thead><tr><th>Symbol</th><th>Type</th><th>Expiry</th><th></th></tr></thead><tbody>'+arr.map(p=>`<tr><td>${esc(p.symbol)}</td><td>${esc(p.contract_type||'')}</td><td>${esc(p.expiry_date||'—')}</td><td><button class="small" onclick="selectProduct('${esc(p.symbol)}')">Select</button></td></tr>`).join('')+'</tbody></table>':'<p class="muted">No matching live products.</p>'}
 function selectProduct(s){current=s;$('symbol').value=s;switchTab('home');changeSymbol()}
 function calcRisk(){let cap=+$('capital').value,pct=+$('riskPct').value,en=+$('entry').value,st=+$('stop').value,m=+$('multiplier').value||1,c=+$('costs').value||0,b=cap*pct/100,per=Math.abs(en-st)*m+c,size=per>0?Math.floor(b/per):0;$('riskResult').innerHTML=`Risk budget: <b>${money(b)}</b><br>Risk per contract/unit: ${money(per)}<br>Maximum size: <b>${size}</b><br>Planned stop risk: ${money(size*per)}<br><b class="${size?'green':'red'}">${size?'Size calculated — verify contract multiplier and liquidation risk.':'NO TRADE — invalid inputs or risk budget too small.'}</b>`}
-let journal=JSON.parse(localStorage.getItem('deltaCoachJournal')||'[]');
+
+let yearlyCandles=[];
+function candleFromApi(x){let t=Number(x.time??x.t);if(t>1e12)t=Math.floor(t/1000);return {time:t,open:+(x.open??x.o),high:+(x.high??x.h),low:+(x.low??x.l),close:+(x.close??x.c),volume:+(x.volume??x.v??0)}}
+function rsiValue(values,p=14){if(values.length<=p)return null;let gains=0,losses=0;for(let i=values.length-p;i<values.length;i++){let d=values[i]-values[i-1];if(d>0)gains+=d;else losses-=d}if(losses===0)return 100;let rs=(gains/p)/(losses/p);return 100-(100/(1+rs))}
+function atrValue(rows,p=14){if(rows.length<=p)return null;let sum=0;for(let i=rows.length-p;i<rows.length;i++){let prev=rows[i-1].close;sum+=Math.max(rows[i].high-rows[i].low,Math.abs(rows[i].high-prev),Math.abs(rows[i].low-prev))}return sum/p}
+function swingPoints(rows,left=3,right=3){let highs=[],lows=[];for(let i=left;i<rows.length-right;i++){let hi=true,lo=true;for(let j=i-left;j<=i+right;j++){if(j===i)continue;if(rows[j].high>=rows[i].high)hi=false;if(rows[j].low<=rows[i].low)lo=false}if(hi)highs.push({i,price:rows[i].high,time:rows[i].time});if(lo)lows.push({i,price:rows[i].low,time:rows[i].time})}return {highs,lows}}
+async function loadYearAnalysis(){
+ const sym=($('symbol').value.trim().toUpperCase()||current);
+ $('yearStatus').textContent='Downloading daily history…';
+ try{
+  const r=await fetch('/api/yearly?symbol='+encodeURIComponent(sym)+'&days=365'),d=await r.json();if(!r.ok)throw Error(d.detail||'Historical data request failed');
+  yearlyCandles=(d.result||[]).map(candleFromApi).filter(x=>Number.isFinite(x.close)&&x.close>0).sort((a,b)=>a.time-b.time);
+  if(yearlyCandles.length<60)throw Error('Not enough daily history returned for reliable yearly structure analysis.');
+  const rows=yearlyCandles,cl=rows.map(x=>x.close),last=cl.at(-1),first=cl[0],high=Math.max(...rows.map(x=>x.high)),low=Math.min(...rows.map(x=>x.low));
+  $('yearChange').textContent=((last/first-1)*100).toFixed(2)+'%';$('yearChange').className='value '+(last>=first?'green':'red');
+  $('yearHigh').textContent=n(high);$('yearLow').textContent=n(low);$('yearCount').textContent=rows.length;
+  const e20=ema(cl.slice(-Math.min(300,cl.length)),20),e50=ema(cl.slice(-Math.min(300,cl.length)),50),e200=cl.length>=200?ema(cl,200):null,rv=rsiValue(cl),av=atrValue(rows);
+  const swings=swingPoints(rows),sh=swings.highs,sl=swings.lows,lh=sh.at(-1),ph=sh.at(-2),ll=sl.at(-1),pl=sl.at(-2);
+  let structure='RANGE / NOT CONFIRMED',event='No confirmed break of structure in the latest swing window.';
+  if(lh&&ll&&last>lh.price){structure='BULLISH BOS';event='Daily close is above the latest confirmed swing high ('+n(lh.price)+').'}
+  else if(lh&&ll&&last<ll.price){structure='BEARISH BOS';event='Daily close is below the latest confirmed swing low ('+n(ll.price)+').'}
+  else if(lh&&ph&&ll&&pl&&lh.price>ph.price&&ll.price<pl.price){structure='MIXED / EXPANDING RANGE';event='Recent swings show expansion in both directions; wait for a clean close beyond a level.'}
+  else if(lh&&ph&&ll&&pl&&lh.price<ph.price&&ll.price>pl.price){structure='COMPRESSION';event='Lower high and higher low suggest compression; wait for breakout confirmation.'}
+  const bias=e20>e50&&(!e200||last>e200)?'BULLISH':e20<e50&&(!e200||last<e200)?'BEARISH':'MIXED';
+  const support=sl.slice(-3).map(x=>n(x.price)).join(' · ')||'—',resistance=sh.slice(-3).map(x=>n(x.price)).join(' · ')||'—';
+  $('structureRead').innerHTML='<b class="'+(structure.includes('BULL')?'green':structure.includes('BEAR')?'red':'amber')+'">'+structure+'</b><br>'+event+'<br>Trend filter: <b>'+bias+'</b><br>Last confirmed swing high: '+(lh?n(lh.price):'—')+' · swing low: '+(ll?n(ll.price):'—')+'.';
+  $('yearLevels').innerHTML='EMA 20: <b>'+n(e20)+'</b> · EMA 50: <b>'+n(e50)+'</b> · EMA 200: <b>'+(e200?n(e200):'not enough data')+'</b><br>RSI 14: <b>'+n(rv)+'</b> · ATR 14: <b>'+n(av)+'</b><br>Recent swing supports: '+support+'<br>Recent swing resistances: '+resistance+'<br>Year range: '+n(low)+' – '+n(high)+'.';
+  let decision='WAIT',why='No confirmed breakout + aligned trend filter. Do not force a trade.';
+  if(structure==='BULLISH BOS'&&bias==='BULLISH'&&rv>=45&&rv<=70){decision='BUY BIAS';why='Bullish daily BOS, EMA trend aligned and RSI is not extremely extended. Wait for a retest/confirmation; define stop below a valid swing low.'}
+  else if(structure==='BEARISH BOS'&&bias==='BEARISH'&&rv>=30&&rv<=55){decision='SELL BIAS';why='Bearish daily BOS, EMA trend aligned and RSI is not extremely oversold. Wait for a retest/confirmation; define stop above a valid swing high.'}
+  $('tradePlan').innerHTML='<b class="'+(decision==='BUY BIAS'?'green':decision==='SELL BIAS'?'red':'amber')+'">'+decision+'</b><br>'+why+'<br>Last daily close: '+n(last)+'. No entry/stop is issued from daily data alone; confirm on 1h/15m and size risk before acting.';
+  $('yearStatus').textContent='Loaded '+rows.length+' daily candles · '+new Date(rows[0].time*1000).toLocaleDateString()+' to '+new Date(rows.at(-1).time*1000).toLocaleDateString();
+ }catch(e){$('yearStatus').textContent='Could not analyze: '+e.message;$('structureRead').textContent='Historical analysis unavailable. Check symbol and try again.'}
+}
+function newsTone(title){let t=title.toLowerCase();if(/hack|exploit|lawsuit|ban|crash|liquidat|outflow|sell-off|probe|fraud|attack/.test(t))return 'Risk headline';if(/etf inflow|approval|adoption|record high|surge|rally|partnership|upgrade/.test(t))return 'Potentially positive';return 'Needs review'}
+async function loadNews(){
+ $('newsStatus').textContent='Fetching headlines…';
+ try{let r=await fetch('/api/news'),d=await r.json();if(!r.ok)throw Error(d.detail||'News request failed');
+ $('newsList').innerHTML=(d.items||[]).map(x=>'<div class="feedrow"><div><a href="'+esc(x.url)+'" target="_blank" rel="noopener" style="color:#9fc8ff;font-weight:650;text-decoration:none">'+esc(x.title)+'</a><div class="muted">'+esc(x.source)+' · '+esc(x.published||'Publication time not supplied')+'</div></div><span class="pill">'+esc(newsTone(x.title))+'</span></div>').join('')||'<p class="muted">No headlines returned. RSS feeds may be temporarily unavailable.</p>';
+ $('newsStatus').textContent='Updated '+new Date(d.fetched_at).toLocaleTimeString();
+ }catch(e){$('newsStatus').textContent='News unavailable: '+e.message}
+}
+\nlet journal=JSON.parse(localStorage.getItem('deltaCoachJournal')||'[]');
 function saveJournal(){let setup=$('jsetup').value;if(!setup){alert('Enter contract / setup');return}journal.unshift({date:new Date().toLocaleString('en-IN'),setup,pnl:+$('jpnl').value||0,lesson:$('jlesson').value});localStorage.setItem('deltaCoachJournal',JSON.stringify(journal));renderJournal();$('jsetup').value='';$('jpnl').value='';$('jlesson').value=''}
 function renderJournal(){$('journalList').innerHTML=journal.map(x=>`<div class="feedrow"><div><b>${esc(x.setup)}</b><div class="muted">${esc(x.date)} · ${esc(x.lesson||'')}</div></div><b class="${x.pnl>=0?'green':'red'}">${money(x.pnl)}</b></div>`).join('')||'<p class="muted">No trades recorded.</p>'}
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -150,5 +216,5 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();getProducts();loadCandles();
+renderJournal();connect();getProducts();loadCandles();loadYearAnalysis();loadNews();
 </script></body></html>
