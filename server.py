@@ -1,11 +1,14 @@
 import asyncio
 from contextlib import asynccontextmanager
+from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 
 BASE = "https://api.india.delta.exchange"
+ROOT = Path(__file__).resolve().parent
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.http = httpx.AsyncClient(timeout=18, headers={"Accept":"application/json","User-Agent":"IndiaTradingCoach-PWA/1.0"})
@@ -13,19 +16,19 @@ async def lifespan(app: FastAPI):
     await app.state.http.aclose()
 
 app = FastAPI(title="Delta Exchange Trading Coach", lifespan=lifespan)
-app.mount("/static", StaticFiles(directory="static"), name="static")
+app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 @app.get("/")
 async def home():
-    return FileResponse("static/index.html")
+    return FileResponse(ROOT / "index.html")
 
 @app.get("/manifest.webmanifest")
 async def manifest():
-    return FileResponse("static/manifest.webmanifest", media_type="application/manifest+json")
+    return FileResponse(ROOT / "manifest.webmanifest", media_type="application/manifest+json")
 
 @app.get("/sw.js")
 async def sw():
-    return FileResponse("static/sw.js", media_type="application/javascript")
+    return FileResponse(ROOT / "sw.js", media_type="application/javascript")
 
 @app.get("/api/products")
 async def products(contract_types: str = "perpetual_futures,call_options,put_options", states: str = "live", page_size: int = 100):
