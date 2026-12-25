@@ -681,7 +681,10 @@ function calculateLiquidityMap(rows,dailyRows=[]){
  const blocks=[];
  for(let i=Math.max(2,rows.length-30);i<rows.length-1;i++){const c=rows[i],n=rows[i+1],body=Math.abs(n.close-n.open),span=Math.max(n.high-n.low,1e-9);if(body/span>.65&&n.close>n.open&&c.close<c.open)blocks.push({name:'Bullish order-block candidate',low:c.low,high:c.high});if(body/span>.65&&n.close<n.open&&c.close>c.open)blocks.push({name:'Bearish order-block candidate',low:c.low,high:c.high});}
  const nearest=levels.slice().sort((a,b)=>Math.abs(a.price-last.close)-Math.abs(b.price-last.close)).slice(0,8);
- return {levels,events,nearest,fvg:fvg.slice(-4),blocks:blocks.slice(-3),last:last.close,summary:events.length?events.map(x=>x.name+' detected').join(' · '):'No confirmed sweep on the latest completed candle.'};
+ const sfp=events.map(e=>({name:'Swing Failure Pattern (SFP)',price:e.price,side:e.side}));
+ const voids=[];for(let i=Math.max(1,rows.length-30);i<rows.length;i++){const r=rows[i],span=r.high-r.low,body=Math.abs(r.close-r.open);if(span>0&&body/span>.85)voids.push({name:'Displacement / liquidity-void candidate',low:r.low,high:r.high});}
+ const breakers=blocks.slice(-2).map(x=>({name:'Breaker / mitigation watch zone',low:x.low,high:x.high}));
+ return {levels,events,nearest,fvg:fvg.slice(-4),blocks:blocks.slice(-3),sfp,voids:voids.slice(-3),breakers,last:last.close,summary:events.length?events.map(x=>x.name+' detected').join(' · '):'No confirmed sweep on the latest completed candle.'};
 }
 function renderLiquidity(targetId,rows,dailyRows=[]){
  const el=$(targetId);if(!el)return;
@@ -690,9 +693,9 @@ function renderLiquidity(targetId,rows,dailyRows=[]){
  const lines=m.nearest?.map(x=>'<div class="feedrow"><span><b>'+x.name+'</b><div class="muted">'+x.detail+'</div></span><b class="'+badge(x)+'">'+fmt(x)+'</b></div>').join('')||'';
  const events=m.events.map(x=>'<div class="feedrow"><b class="'+(x.side==='bullish'?'green':'red')+'">'+x.name+'</b><span>'+fmt({price:x.price})+'</span></div>').join('');
  const fvg=m.fvg.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');
- const ob=m.blocks.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');
- el.innerHTML='<div class="muted">Current price reference: <b>'+n(m.last)+'</b> · '+m.summary+'</div><h3 style="margin-top:10px">Nearest estimated liquidity levels</h3>'+lines+'<h3 style="margin-top:10px">Sweep detection</h3>'+(events||'<div class="muted">No latest-candle sweep detected.</div>')+'<h3 style="margin-top:10px">FVG / order-block candidates</h3>'+(fvg+ob||'<div class="muted">No recent candidate detected.</div>')+'<div class="note">Levels are OHLC-based estimates, not a view of hidden exchange orders. Session highs/lows use UTC windows; PDH/PDL use the last completed daily candle. Confirmed pivots appear only after right-side candles form.</div>';
- if(m.events.length&&smartAlerts){const key=current+'|liq|'+m.events.map(x=>x.name).join(',')+'|'+rows.at(-1).time;if(key!==liquidityAlertKey){liquidityAlertKey=key;const e=m.events[0];sendCoachAlert('Liquidity '+e.name+' · '+current,e.detail+' Level '+n({price:e.price}));}}
+ const ob=m.blocks.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');\n const extras=[...(m.sfp||[]),...(m.voids||[]),...(m.breakers||[])].map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+(Number.isFinite(x.price)?n(x.price):n(x.low)+' – '+n(x.high))+'</b></div>').join('');
+ el.innerHTML='<div class="muted">Current price reference: <b>'+n(m.last)+'</b> · '+m.summary+'</div><h3 style="margin-top:10px">Nearest estimated liquidity levels</h3>'+lines+'<h3 style="margin-top:10px">Sweep detection</h3>'+(events||'<div class="muted">No latest-candle sweep detected.</div>')+'<h3 style="margin-top:10px">FVG / order-block candidates</h3>'+(fvg+ob+extras||'<div class="muted">No recent candidate detected.</div>')+'<div class="note">Levels are OHLC-based estimates, not a view of hidden exchange orders. Session highs/lows use UTC windows; PDH/PDL use the last completed daily candle. Confirmed pivots appear only after right-side candles form.</div>';
+ if(m.events.length&&smartAlerts){const key=current+'|liq|'+m.events.map(x=>x.name).join(',')+'|'+rows.at(-1).time;if(key!==liquidityAlertKey){liquidityAlertKey=key;const e=m.events[0];sendCoachAlert('Liquidity '+e.name+' · '+current,e.detail+' Level '+n(e.price));}}
  return m;
 }
 let liquidityAlertKey='';
