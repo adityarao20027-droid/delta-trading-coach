@@ -117,7 +117,8 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </div>
 <div class="card"><h2>9/15 EMA multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
 <div class="card"><h2>EMA pullback & candle confirmation</h2><div id="liquidityRead" class="muted">Waiting for 5m and 15m candle data.</div></div>
-<div class="card"><h2>Setup conditions</h2><div id="coachChecklist" class="muted">Run analysis to see which conditions are met.</div></div>\n<div class="card"><h2>Liquidity map · AI Coach</h2><div id="coachLiquidity" class="muted">Waiting for multi-timeframe candle data.</div></div>
+<div class="card"><h2>Setup conditions</h2><div id="coachChecklist" class="muted">Run analysis to see which conditions are met.</div></div>
+<div class="card"><h2>Liquidity map · AI Coach</h2><div id="coachLiquidity" class="muted">Waiting for multi-timeframe candle data.</div></div>
 <div class="note">This is an adaptation of publicly available The Trade Room educational material, not an exact reproduction or endorsement. The original EMA strategy was presented for Indian index options; BTC futures require separate validation. A score is confluence, not win probability. Validate fees, slippage, funding, contract multiplier and liquidation distance. No trade is suggested if data is stale, incomplete or mixed.</div>
 </section>
 <section class="tab" id="mayank">
@@ -135,7 +136,8 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h3>Risk per contract unit</h3><div class="value" id="mayankRisk">—</div></div>
 </div>
 <div class="card"><h2>Mayank indicator · 9 EMA / 15 EMA</h2><div id="mayankIndicator" class="muted">No indicator values yet.</div></div>
-<div class="card"><h2>Buy / sell conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate the rules.</div></div>\n<div class="card"><h2>Liquidity map · Mayank AI</h2><div id="mayankLiquidity" class="muted">Waiting for 5m candle data.</div></div>
+<div class="card"><h2>Buy / sell conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate the rules.</div></div>
+<div class="card"><h2>Liquidity map · Mayank AI</h2><div id="mayankLiquidity" class="muted">Waiting for 5m candle data.</div></div>
 <div class="card"><h2>Signal explanation</h2><div id="mayankReason" class="muted">No signal generated.</div></div>
 <div class="note">Rule interpretation for BTCUSD and XAUTUSD: 5m chart; 9 EMA above/below 15 EMA; clear directional slope (the original video's visual 30° rule is approximated with an ATR-normalised slope filter because chart angle changes with zoom and scale); avoid flat/sideways EMAs; confirm with pin bar, marubozu/full-body or strong-body candle; signal-candle high/low is the breakout trigger; stop beyond the signal candle; initial target 2R. A signal is only a research alert. Test separately on BTC and XAUTUSD with fees, slippage and funding before relying on it. No orders are placed.</div>
 </div>
@@ -359,7 +361,8 @@ function drawChart(){
  const min=Math.min(...candles.map(x=>x.low)),max=Math.max(...candles.map(x=>x.high)),pad=(max-min)*.08||1,lo=min-pad,hi=max+pad,plotH=h-24,step=w/candles.length;
  ctx.strokeStyle='#263c56';for(let i=1;i<5;i++){ctx.beginPath();ctx.moveTo(0,i*h/5);ctx.lineTo(w,i*h/5);ctx.stroke()}
  candles.forEach((x,i)=>{const cx=i*step+step/2,yo=plotH-(x.open-lo)/(hi-lo)*plotH,yc=plotH-(x.close-lo)/(hi-lo)*plotH,yh=plotH-(x.high-lo)/(hi-lo)*plotH,yl=plotH-(x.low-lo)/(hi-lo)*plotH;ctx.strokeStyle=x.close>=x.open?'#2bd18f':'#ff6c7a';ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.moveTo(cx,yh);ctx.lineTo(cx,yl);ctx.stroke();let bh=Math.max(1,Math.abs(yc-yo));ctx.fillRect(cx-step*.28,Math.min(yo,yc),Math.max(2,step*.56),bh)});
- ctx.fillStyle='#dceaff';ctx.fillText(n(hi),5,12);ctx.fillText(n(lo),5,h-5);\n liquidityLevels.filter(x=>x.price>=lo&&x.price<=hi).slice(0,12).forEach(x=>{const y=plotH-(x.price-lo)/(hi-lo)*plotH;ctx.save();ctx.strokeStyle=x.type==='bsl'?'#2bd18f':x.type==='ssl'?'#ff6c7a':x.type==='session'?'#b68cff':'#f3bd58';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font='10px system-ui';ctx.fillText(x.name+' '+n(x.price),6,Math.max(10,y-3));ctx.restore();});
+ ctx.fillStyle='#dceaff';ctx.fillText(n(hi),5,12);ctx.fillText(n(lo),5,h-5);
+ liquidityLevels.filter(x=>x.price>=lo&&x.price<=hi).slice(0,12).forEach(x=>{const y=plotH-(x.price-lo)/(hi-lo)*plotH;ctx.save();ctx.strokeStyle=x.type==='bsl'?'#2bd18f':x.type==='ssl'?'#ff6c7a':x.type==='session'?'#b68cff':'#f3bd58';ctx.setLineDash([4,3]);ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(w,y);ctx.stroke();ctx.fillStyle=ctx.strokeStyle;ctx.font='10px system-ui';ctx.fillText(x.name+' '+n(x.price),6,Math.max(10,y-3));ctx.restore();});
 }
 function ema(a,p){let k=2/(p+1),v=a[0];for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v}
 function analyze(){
@@ -442,7 +445,8 @@ function renderCoach(){
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
  const reason=side===1?'Bullish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bullish candle all passed.':side===-1?'Bearish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bearish candle all passed.':'WAIT: no complete 9/15 EMA pullback-and-confirmation setup. Avoid flat/overlapping EMAs and mixed higher timeframes.';
  $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
- $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';\n renderLiquidity('coachLiquidity',rows,f['1D']||[]);
+ $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
+ renderLiquidity('coachLiquidity',rows,f['1D']||[]);
  $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
  if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;const msg='9/15 EMA setup · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1);showGlobalSignal(decision,current+' · '+msg,side);sendCoachAlert(decision+' '+current,msg);}}
  if(!side)coachLastSignal='';
@@ -506,7 +510,8 @@ async function runMayankAnalysis(){
   const labels=['9/15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Qualifying pin bar / marubozu / strong-body candle','Signal candle closes on correct side of 9 EMA','Price breaks signal candle high (buy) / low (sell)'];
   $('mayankChecklist').innerHTML=labels.map((x,i)=>mayankCheckRow(x,checks[i])).join('');
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
-  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';\n renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
+  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
+ renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
   if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
  }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
@@ -693,7 +698,8 @@ function renderLiquidity(targetId,rows,dailyRows=[]){
  const lines=m.nearest?.map(x=>'<div class="feedrow"><span><b>'+x.name+'</b><div class="muted">'+x.detail+'</div></span><b class="'+badge(x)+'">'+fmt(x)+'</b></div>').join('')||'';
  const events=m.events.map(x=>'<div class="feedrow"><b class="'+(x.side==='bullish'?'green':'red')+'">'+x.name+'</b><span>'+fmt({price:x.price})+'</span></div>').join('');
  const fvg=m.fvg.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');
- const ob=m.blocks.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');\n const extras=[...(m.sfp||[]),...(m.voids||[]),...(m.breakers||[])].map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+(Number.isFinite(x.price)?n(x.price):n(x.low)+' – '+n(x.high))+'</b></div>').join('');
+ const ob=m.blocks.map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+n(x.low)+' – '+n(x.high)+'</b></div>').join('');
+ const extras=[...(m.sfp||[]),...(m.voids||[]),...(m.breakers||[])].map(x=>'<div class="feedrow"><span>'+x.name+'</span><b>'+(Number.isFinite(x.price)?n(x.price):n(x.low)+' – '+n(x.high))+'</b></div>').join('');
  el.innerHTML='<div class="muted">Current price reference: <b>'+n(m.last)+'</b> · '+m.summary+'</div><h3 style="margin-top:10px">Nearest estimated liquidity levels</h3>'+lines+'<h3 style="margin-top:10px">Sweep detection</h3>'+(events||'<div class="muted">No latest-candle sweep detected.</div>')+'<h3 style="margin-top:10px">FVG / order-block candidates</h3>'+(fvg+ob+extras||'<div class="muted">No recent candidate detected.</div>')+'<div class="note">Levels are OHLC-based estimates, not a view of hidden exchange orders. Session highs/lows use UTC windows; PDH/PDL use the last completed daily candle. Confirmed pivots appear only after right-side candles form.</div>';
  if(m.events.length&&smartAlerts){const key=current+'|liq|'+m.events.map(x=>x.name).join(',')+'|'+rows.at(-1).time;if(key!==liquidityAlertKey){liquidityAlertKey=key;const e=m.events[0];sendCoachAlert('Liquidity '+e.name+' · '+current,e.detail+' Level '+n(e.price));}}
  return m;
@@ -706,4 +712,5 @@ async function getLiquidityDaily(symbol){
  liquidityDailyCache[symbol]={time:Date.now(),rows};
  return rows;
 }
-\n</script></body></html>
+
+</script></body></html>
