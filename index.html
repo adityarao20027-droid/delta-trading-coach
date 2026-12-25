@@ -48,8 +48,8 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 
 <section class="tab" id="coach">
 <div class="card"><h2>AI trade decision engine · BTCUSD coach</h2>
-<div class="muted">Transparent rule-based analysis of live Delta candles. This is not a machine-learning model and does not place orders.</div>
-<div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 5m · 15m · 1h · 4h · 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Enable smart alerts</button></div>
+<div class="muted">The Trade Room-inspired 9/15 EMA pullback strategy adapted for BTC. Rule-based analysis only; no machine-learning prediction or order placement.</div>
+<div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 9/15 EMA setup · 5m / 15m / 1h / 4h / 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Enable smart alerts</button></div>
 <div id="coachStatus" class="muted" style="margin-top:8px">Run multi-timeframe analysis to build a trade plan.</div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Decision</h3><div class="value amber" id="coachDecision">WAIT</div></div>
@@ -61,10 +61,10 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </div>
 <div class="muted" id="coachReason">No setup evaluated yet.</div>
 </div>
-<div class="card"><h2>Multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
-<div class="card"><h2>Liquidity sweep & false-breakout checks</h2><div id="liquidityRead" class="muted">Waiting for 5m and 15m candle data.</div></div>
+<div class="card"><h2>9/15 EMA multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
+<div class="card"><h2>EMA pullback & candle confirmation</h2><div id="liquidityRead" class="muted">Waiting for 5m and 15m candle data.</div></div>
 <div class="card"><h2>Setup conditions</h2><div id="coachChecklist" class="muted">Run analysis to see which conditions are met.</div></div>
-<div class="note">A score counts rule conditions that currently align; it is not a statistical probability or guarantee. Entry/stop/targets are indicative technical levels. Validate spread, fees, funding, contract multiplier, available margin and liquidation price. No trade is suggested if data is stale, incomplete or mixed.</div>
+<div class="note">This is an adaptation of publicly available The Trade Room educational material, not an exact reproduction or endorsement. The original EMA strategy was presented for Indian index options; BTC futures require separate validation. A score is confluence, not win probability. Validate fees, slippage, funding, contract multiplier and liquidation distance. No trade is suggested if data is stale, incomplete or mixed.</div>
 </section><section class="tab" id="watch">
 <div class="card"><h2>Find Delta contracts</h2><label>Search product symbol or underlying</label><input id="search" placeholder="BTC, ETH, SOL, BTC options…" oninput="renderProducts()">
 <div id="products" class="tablewrap" style="margin-top:10px"></div>
@@ -230,55 +230,57 @@ async function fetchFrame(symbol,res,count){
  const d=await r.json();if(!r.ok)throw Error(d.detail||res+' candles unavailable');
  return (d.result||d.candles||[]).map(candleFromApi).filter(x=>x.close>0&&Number.isFinite(x.close)).sort((a,b)=>a.time-b.time);
 }
-function coachLiquidity(rows){
- if(!rows||rows.length<30)return {text:'Insufficient candles to assess liquidity sweeps.',bull:false,bear:false};
- const sw=swingPoints(rows,3,3),hi=sw.highs.at(-1),lo=sw.lows.at(-1),last=rows.at(-1),recent=rows.slice(-3);
- const bull=!!lo&&recent.some(c=>c.low<lo.price&&c.close>lo.price);
- const bear=!!hi&&recent.some(c=>c.high>hi.price&&c.close<hi.price);
- return {bull,bear,high:hi?.price,low:lo?.price,text:(bull?'Bullish sell-side liquidity sweep and reclaim detected. ':'')+(bear?'Bearish buy-side liquidity sweep and rejection detected. ':'')+(!bull&&!bear?'No confirmed sweep/reclaim in the latest three candles. ':'')+'Recent swing high: '+(hi?n(hi.price):'—')+' · swing low: '+(lo?n(lo.price):'—')+'.'};
+function candlePattern(rows,side){
+ if(!rows||rows.length<3)return false;
+ const c=rows.at(-1),p=rows.at(-2),range=Math.max(c.high-c.low,1e-9),body=Math.abs(c.close-c.open),lower=Math.min(c.open,c.close)-c.low,upper=c.high-Math.max(c.open,c.close);
+ const bullishEngulf=c.close>c.open&&p.close<p.open&&c.open<=p.close&&c.close>=p.open;
+ const bearishEngulf=c.close<c.open&&p.close>p.open&&c.open>=p.close&&c.close<=p.open;
+ const bullPin=c.close>c.open&&lower>=body*1.5&&lower/range>=0.4;
+ const bearPin=c.close<c.open&&upper>=body*1.5&&upper/range>=0.4;
+ const strongBull=c.close>c.open&&body/range>=0.65;
+ const strongBear=c.close<c.open&&body/range>=0.65;
+ return side===1?(bullishEngulf||bullPin||strongBull):(bearishEngulf||bearPin||strongBear);
 }
-function frameBias(rows){
- if(!rows||rows.length<60)return {bias:'Insufficient data',last:null,rsi:null,emaFast:null,emaSlow:null};
- const cl=rows.map(x=>x.close),fast=ema(cl.slice(-100),20),slow=ema(cl.slice(-150),50),last=cl.at(-1),rsi=rsiValue(cl,14);
- return {bias:fast>slow&&last>fast?'Bullish':fast<slow&&last<fast?'Bearish':'Neutral',last,rsi,emaFast:fast,emaSlow:slow};
+function emaTrend(rows,fastLen=9,slowLen=15){
+ if(!rows||rows.length<Math.max(slowLen+5,40))return {bias:'Insufficient data'};
+ const closes=rows.map(x=>x.close),fast=ema(closes,fastLen),slow=ema(closes,slowLen),atr=atrValue(rows,14)||0,last=rows.at(-1);
+ const priorFast=ema(closes.slice(0,-5),fastLen),slope=priorFast?(fast-priorFast):0;
+ const separated=atr>0&&Math.abs(fast-slow)>=atr*0.08;
+ const bias=fast>slow&&last.close>fast&&slope>0&&separated?'Bullish':fast<slow&&last.close<fast&&slope<0&&separated?'Bearish':'Neutral';
+ return {bias,fast,slow,atr,slope,last:last.close,separated};
 }
 function renderCoach(){
- const f=coachData,keys=['5m','15m','1h','4h','1D'],biases={};keys.forEach(k=>biases[k]=frameBias(f[k]||[]));
- const rows=keys.map(k=>({k,...biases[k]}));
- $('mtfTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Timeframe</th><th>Trend</th><th>Last close</th><th>RSI 14</th></tr></thead><tbody>'+rows.map(x=>'<tr><td>'+x.k+'</td><td class="'+(x.bias==='Bullish'?'green':x.bias==='Bearish'?'red':'amber')+'">'+x.bias+'</td><td>'+n(x.last)+'</td><td>'+n(x.rsi)+'</td></tr>').join('')+'</tbody></table></div>';
- const liq5=coachLiquidity(f['5m']),liq15=coachLiquidity(f['15m']);
- $('liquidityRead').textContent='5m: '+liq5.text+' 15m: '+liq15.text;
- const bullHTF=['1h','4h','1D'].every(k=>biases[k].bias==='Bullish'),bearHTF=['1h','4h','1D'].every(k=>biases[k].bias==='Bearish');
- const bullLTF=['5m','15m'].every(k=>biases[k].bias==='Bullish'),bearLTF=['5m','15m'].every(k=>biases[k].bias==='Bearish');
- const lastRows=f['5m']||[],last=lastRows.at(-1),atr=atrValue(lastRows,14),swing=swingPoints(lastRows,3,3),latestHigh=swing.highs.at(-1),latestLow=swing.lows.at(-1);
- const bullishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=45&&biases['15m'].rsi<=70;
- const bearishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=30&&biases['15m'].rsi<=55;
- const bullBreak=!!latestHigh&&!!last&&last.close>latestHigh.price,bearBreak=!!latestLow&&!!last&&last.close<latestLow.price;
- // Retest: after a recent close beyond a prior swing, price revisits that level and closes back on the breakout side.
- const prior5=lastRows.slice(0,-1),priorSwing=swingPoints(prior5,3,3),priorHigh=priorSwing.highs.at(-1),priorLow=priorSwing.lows.at(-1),recent5=lastRows.slice(-6),tol=(atr||0)*0.25;
- const bullRetest=!!priorHigh&&!!last&&recent5.some(c=>c.low<=priorHigh.price+tol&&c.close>priorHigh.price)&&last.close>priorHigh.price;
- const bearRetest=!!priorLow&&!!last&&recent5.some(c=>c.high>=priorLow.price-tol&&c.close<priorLow.price)&&last.close<priorLow.price;
- // Compare latest candle volume with the preceding 20-candle average; require at least 1.2x.
- const volBase=lastRows.slice(-21,-1).map(c=>c.volume).filter(v=>Number.isFinite(v)&&v>0),avgVol=volBase.length?volBase.reduce((a,b)=>a+b,0)/volBase.length:0;
- const volumeConfirmed=!!last&&avgVol>0&&last.volume>=avgVol*1.2;
- const bullChecks=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak,bullRetest,volumeConfirmed].filter(Boolean).length;
- const bearChecks=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak,bearRetest,volumeConfirmed].filter(Boolean).length;
- let decision='WAIT',side=0,score=Math.max(bullChecks,bearChecks),reason='Timeframes are mixed or confirmation is incomplete. Wait; do not chase price.';
- // Require 6/7 conditions plus mandatory HTF/LTF alignment, breakout, retest and volume confirmation.
- if(bullChecks>=6&&bullHTF&&bullLTF&&bullBreak&&bullRetest&&volumeConfirmed){decision='BUY SETUP';side=1;reason='Bullish timeframes align; breakout, retest and relative-volume confirmation passed.'}
- else if(bearChecks>=6&&bearHTF&&bearLTF&&bearBreak&&bearRetest&&volumeConfirmed){decision='SELL SETUP';side=-1;reason='Bearish timeframes align; breakdown, retest and relative-volume confirmation passed.'}
- const entry=last?.close,rawStop=side===1?(latestLow?.price??entry-(atr||0)*1.2):side===-1?(latestHigh?.price??entry+(atr||0)*1.2):null;
- const stop=side&&rawStop&&((side===1&&rawStop<entry)||(side===-1&&rawStop>entry))?rawStop:(side?entry-side*(atr||entry*.005)*1.2:null);
+ const f=coachData,keys=['5m','15m','1h','4h','1D'],trend={};
+ keys.forEach(k=>trend[k]=emaTrend(f[k]||[],9,15));
+ $('mtfTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Timeframe</th><th>9/15 EMA trend</th><th>Last close</th><th>EMA 9 / 15</th></tr></thead><tbody>'+keys.map(k=>{const x=trend[k];return '<tr><td>'+k+'</td><td class="'+(x.bias==='Bullish'?'green':x.bias==='Bearish'?'red':'amber')+'">'+x.bias+'</td><td>'+n(x.last)+'</td><td>'+n(x.fast)+' / '+n(x.slow)+'</td></tr>'}).join('')+'</tbody></table></div>';
+ const rows=f['5m']||[],last=rows.at(-1),prev=rows.at(-2),t5=trend['5m'],t15=trend['15m'],t1h=trend['1h'],t4h=trend['4h'],t1d=trend['1D'];
+ const bullHTF=[t1h,t4h,t1d].filter(x=>x.bias==='Bullish').length>=2&&t1d.bias!=='Bearish';
+ const bearHTF=[t1h,t4h,t1d].filter(x=>x.bias==='Bearish').length>=2&&t1d.bias!=='Bullish';
+ const bullLTF=t5.bias==='Bullish'&&t15.bias==='Bullish',bearLTF=t5.bias==='Bearish'&&t15.bias==='Bearish';
+ const atr=t5.atr||atrValue(rows,14)||0,bandLow=Math.min(t5.fast||Infinity,t5.slow||Infinity),bandHigh=Math.max(t5.fast||-Infinity,t5.slow||-Infinity);
+ const touchedBand=!!last&&last.low<=bandHigh+(atr*.15)&&last.high>=bandLow-(atr*.15);
+ const bullCandle=candlePattern(rows,1),bearCandle=candlePattern(rows,-1);
+ const bullReclaim=!!last&&!!prev&&last.close>last.open&&last.close>bandHigh&&touchedBand;
+ const bearReject=!!last&&!!prev&&last.close<last.open&&last.close<bandLow&&touchedBand;
+ const bullSetup=bullHTF&&bullLTF&&touchedBand&&bullCandle&&bullReclaim;
+ const bearSetup=bearHTF&&bearLTF&&touchedBand&&bearCandle&&bearReject;
+ const bullChecks=[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim].filter(Boolean).length;
+ const bearChecks=[bearHTF,bearLTF,touchedBand,bearCandle,bearReject].filter(Boolean).length;
+ let side=bullSetup?1:bearSetup?-1:0,decision=side===1?'BUY SETUP':side===-1?'SELL SETUP':'WAIT';
+ const entry=last?.close;
+ const stop=side===1?last.low-(atr*.1):side===-1?last.high+(atr*.1):null;
  const risk=side?Math.abs(entry-stop):null,t1=side?entry+side*risk*2:null,t2=side?entry+side*risk*3:null;
  $('coachDecision').textContent=decision;$('coachDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
- $('coachScore').textContent=score+'/7';$('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
- const labels=['1h + 4h + 1D trend alignment','5m + 15m trend alignment','15m RSI momentum filter','Liquidity sweep and reclaim','5m break of recent swing structure','5m breakout retest holds','5m volume ≥ 1.2× prior 20-candle average'];
- const bullArr=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak,bullRetest,volumeConfirmed],bearArr=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak,bearRetest,volumeConfirmed];
- const checks=side===1?bullArr:side===-1?bearArr:(bullChecks>=bearChecks?bullArr:bearArr);
+ $('coachScore').textContent=(side===1?bullChecks:side===-1?bearChecks:Math.max(bullChecks,bearChecks))+'/5';
+ $('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
+ const labels=['Higher-timeframe 1h/4h/1D trend alignment (at least 2 agree)','5m and 15m 9/15 EMA trend alignment','5m pullback touches the 9/15 EMA zone','Confirmation candle: pin bar, strong body or engulfing','5m candle closes back in trend direction beyond EMA zone'];
+ const checks=side===1?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:side===-1?[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]:(bullChecks>=bearChecks?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]);
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
- $('coachReason').textContent=reason+(side?' Indicative levels use the latest 5m close, swing invalidation and 2R/3R targets. Verify costs, spread and liquidation distance.':' A setup requires at least 6/7 checks, including trend alignment, breakout, retest and volume confirmation.');
- $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+lastRows.length+' 5m candles · relative volume '+(avgVol?((last.volume/avgVol).toFixed(2)+'x'):'unavailable');
- if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'Confluence '+score+'/7 · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
+ const reason=side===1?'Bullish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bullish candle all passed.':side===-1?'Bearish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bearish candle all passed.':'WAIT: no complete 9/15 EMA pullback-and-confirmation setup. Avoid flat/overlapping EMAs and mixed higher timeframes.';
+ $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
+ $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
+ $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
+ if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'9/15 EMA setup · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
  if(!side)coachLastSignal='';
 }
 async function runMultiTimeframe(){
