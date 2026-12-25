@@ -48,7 +48,8 @@ async def products(contract_types: str = "perpetual_futures,call_options,put_opt
 @app.get("/api/tickers")
 async def tickers(symbol: str | None = None):
     try:
-        r = await app.state.http.get(BASE+"/v2/tickers", params={"symbol":symbol} if symbol else {})
+        url = BASE+"/v2/tickers/"+symbol if symbol else BASE+"/v2/tickers"
+        r = await app.state.http.get(url)
         r.raise_for_status()
         return r.json()
     except httpx.HTTPError as e:
