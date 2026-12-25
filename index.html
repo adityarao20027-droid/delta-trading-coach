@@ -253,23 +253,32 @@ function renderCoach(){
  const lastRows=f['5m']||[],last=lastRows.at(-1),atr=atrValue(lastRows,14),swing=swingPoints(lastRows,3,3),latestHigh=swing.highs.at(-1),latestLow=swing.lows.at(-1);
  const bullishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=45&&biases['15m'].rsi<=70;
  const bearishMomentum=biases['15m'].rsi!=null&&biases['15m'].rsi>=30&&biases['15m'].rsi<=55;
- const bullBreak=!!latestHigh&&last&&last.close>latestHigh.price,bearBreak=!!latestLow&&last&&last.close<latestLow.price;
- const bullChecks=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak].filter(Boolean).length;
- const bearChecks=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak].filter(Boolean).length;
- let decision='WAIT',side=0,score=Math.max(bullChecks,bearChecks),reason='Timeframes are mixed or there is not enough confirmation. Wait for a cleaner setup.';
- if(bullChecks>=4&&bullHTF&&bullLTF){decision='BUY SETUP';side=1;reason='Higher and lower timeframes align bullishly with at least four rule checks.'}
- else if(bearChecks>=4&&bearHTF&&bearLTF){decision='SELL SETUP';side=-1;reason='Higher and lower timeframes align bearishly with at least four rule checks.'}
+ const bullBreak=!!latestHigh&&!!last&&last.close>latestHigh.price,bearBreak=!!latestLow&&!!last&&last.close<latestLow.price;
+ // Retest: after a recent close beyond a prior swing, price revisits that level and closes back on the breakout side.
+ const prior5=lastRows.slice(0,-1),priorSwing=swingPoints(prior5,3,3),priorHigh=priorSwing.highs.at(-1),priorLow=priorSwing.lows.at(-1),recent5=lastRows.slice(-6),tol=(atr||0)*0.25;
+ const bullRetest=!!priorHigh&&!!last&&recent5.some(c=>c.low<=priorHigh.price+tol&&c.close>priorHigh.price)&&last.close>priorHigh.price;
+ const bearRetest=!!priorLow&&!!last&&recent5.some(c=>c.high>=priorLow.price-tol&&c.close<priorLow.price)&&last.close<priorLow.price;
+ // Compare latest candle volume with the preceding 20-candle average; require at least 1.2x.
+ const volBase=lastRows.slice(-21,-1).map(c=>c.volume).filter(v=>Number.isFinite(v)&&v>0),avgVol=volBase.length?volBase.reduce((a,b)=>a+b,0)/volBase.length:0;
+ const volumeConfirmed=!!last&&avgVol>0&&last.volume>=avgVol*1.2;
+ const bullChecks=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak,bullRetest,volumeConfirmed].filter(Boolean).length;
+ const bearChecks=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak,bearRetest,volumeConfirmed].filter(Boolean).length;
+ let decision='WAIT',side=0,score=Math.max(bullChecks,bearChecks),reason='Timeframes are mixed or confirmation is incomplete. Wait; do not chase price.';
+ // Require 6/7 conditions plus mandatory HTF/LTF alignment, breakout, retest and volume confirmation.
+ if(bullChecks>=6&&bullHTF&&bullLTF&&bullBreak&&bullRetest&&volumeConfirmed){decision='BUY SETUP';side=1;reason='Bullish timeframes align; breakout, retest and relative-volume confirmation passed.'}
+ else if(bearChecks>=6&&bearHTF&&bearLTF&&bearBreak&&bearRetest&&volumeConfirmed){decision='SELL SETUP';side=-1;reason='Bearish timeframes align; breakdown, retest and relative-volume confirmation passed.'}
  const entry=last?.close,rawStop=side===1?(latestLow?.price??entry-(atr||0)*1.2):side===-1?(latestHigh?.price??entry+(atr||0)*1.2):null;
  const stop=side&&rawStop&&((side===1&&rawStop<entry)||(side===-1&&rawStop>entry))?rawStop:(side?entry-side*(atr||entry*.005)*1.2:null);
  const risk=side?Math.abs(entry-stop):null,t1=side?entry+side*risk*2:null,t2=side?entry+side*risk*3:null;
  $('coachDecision').textContent=decision;$('coachDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
- $('coachScore').textContent=score+'/5';$('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
- const labels=['1h + 4h + 1D trend alignment','5m + 15m trend alignment','15m RSI momentum filter','Liquidity sweep and reclaim','5m break of recent swing structure'];
- const checks=side===1?[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak]:side===-1?[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak]:bullChecks>=bearChecks?[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak]:[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak];
+ $('coachScore').textContent=score+'/7';$('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
+ const labels=['1h + 4h + 1D trend alignment','5m + 15m trend alignment','15m RSI momentum filter','Liquidity sweep and reclaim','5m break of recent swing structure','5m breakout retest holds','5m volume ≥ 1.2× prior 20-candle average'];
+ const bullArr=[bullHTF,bullLTF,bullishMomentum,liq5.bull||liq15.bull,bullBreak,bullRetest,volumeConfirmed],bearArr=[bearHTF,bearLTF,bearishMomentum,liq5.bear||liq15.bear,bearBreak,bearRetest,volumeConfirmed];
+ const checks=side===1?bullArr:side===-1?bearArr:(bullChecks>=bearChecks?bullArr:bearArr);
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
- $('coachReason').textContent=reason+(side?' Indicative levels use the latest 5m close, recent swing invalidation and a 2R/3R target. Confirm costs and liquidation distance.':'');
- $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+lastRows.length+' 5m candles';
- if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'Confluence '+score+'/5 · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
+ $('coachReason').textContent=reason+(side?' Indicative levels use the latest 5m close, swing invalidation and 2R/3R targets. Verify costs, spread and liquidation distance.':' A setup requires at least 6/7 checks, including trend alignment, breakout, retest and volume confirmation.');
+ $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+lastRows.length+' 5m candles · relative volume '+(avgVol?((last.volume/avgVol).toFixed(2)+'x'):'unavailable');
+ if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'Confluence '+score+'/7 · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
  if(!side)coachLastSignal='';
 }
 async function runMultiTimeframe(){
