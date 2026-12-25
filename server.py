@@ -85,6 +85,59 @@ async def yearly(symbol: str = "BTCUSD", days: int = 365):
     except httpx.HTTPError as e:
         raise HTTPException(502, f"Delta historical data unavailable: {str(e)[:200]}")
 
+
+INDIA_MARKETS = {
+    "NIFTY": {"ticker":"%5ENSEI", "name":"NIFTY 50", "source_name":"Yahoo Finance · NSE index"},
+    "SENSEX": {"ticker":"%5EBSESN", "name":"BSE Sensex", "source_name":"Yahoo Finance · BSE index"},
+    # Yahoo Finance's COMEX gold futures is used as an explicitly labelled global gold benchmark proxy.
+    "GOLD": {"ticker":"GC=F", "name":"Gold (COMEX benchmark)", "source_name":"Yahoo Finance · COMEX gold futures proxy"},
+}
+
+@app.get("/api/india-candles")
+async def india_candles(market: str = "NIFTY", interval: str = "5m", range: str | None = None):
+    market = market.upper()
+    if market not in INDIA_MARKETS:
+        raise HTTPException(400, "Choose GOLD, NIFTY or SENSEX.")
+    interval_map = {"1m":"1m", "5m":"5m", "15m":"15m", "1h":"60m", "4h":"60m", "1d":"1d", "1w":"1wk"}
+    if interval not in interval_map:
+        raise HTTPException(400, "Unsupported interval. Use 1m, 5m, 15m, 1h, 4h, 1d or 1w.")
+    period = range or ("7d" if interval == "1m" else "60d" if interval in {"5m","15m"} else "730d" if interval in {"1h","4h"} else "5y")
+    if period not in {"7d","60d","730d","5y","10y"}:
+        raise HTTPException(400, "Unsupported history range.")
+    meta = INDIA_MARKETS[market]
+    try:
+        url = "https://query1.finance.yahoo.com/v8/finance/chart/" + meta["ticker"]
+        params = {"range":period, "interval":interval_map[interval], "events":"history"}
+        response = await app.state.http.get(url, params=params, headers={"User-Agent":"Mozilla/5.0"})
+        response.raise_for_status()
+        payload = response.json()
+        result = (payload.get("chart") or {}).get("result") or []
+        if not result:
+            error = (payload.get("chart") or {}).get("error") or {}
+            raise HTTPException(502, "Market data provider returned no candles: " + str(error.get("description") or "symbol unavailable"))
+        item = result[0]
+        timestamps = item.get("timestamp") or []
+        quote = ((item.get("indicators") or {}).get("quote") or [{}])[0]
+        rows = []
+        for i, stamp in enumerate(timestamps):
+            try:
+                vals = [quote.get(k, [])[i] for k in ("open","high","low","close")]
+                if any(v is None for v in vals):
+                    continue
+                volume = (quote.get("volume") or [None] * len(timestamps))[i]
+                rows.append({"time":int(stamp), "open":vals[0], "high":vals[1], "low":vals[2], "close":vals[3], "volume":volume or 0})
+            except (IndexError, TypeError):
+                continue
+        if not rows:
+            raise HTTPException(502, "No usable OHLC candles were returned for this interval.")
+        return {"market":market, "name":meta["name"], "symbol":meta["ticker"], "interval":interval, "count":len(rows), "result":rows, "source":meta["source_name"], "note":"Provider data may be delayed, incomplete or subject to exchange permissions. Gold is a COMEX benchmark proxy, not an MCX contract quote."}
+    except HTTPException:
+        raise
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(502, f"Market data provider returned HTTP {e.response.status_code}.")
+    except (httpx.HTTPError, ValueError) as e:
+        raise HTTPException(502, f"India market data unavailable: {str(e)[:180]}")
+
 @app.get("/api/news")
 async def news():
     async def fetch_feed(name, url):
