@@ -37,15 +37,51 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <h2>Indian markets · Live charts</h2>
 <div class="muted">Separate market charts for MCX Gold, NIFTY 50 and BSE Sensex. Charts are embedded from TradingView; quotes and intraday availability depend on TradingView's exchange-data permissions and may be delayed.</div>
 <div class="row">
-<div><label>Market</label><select id="indiaSymbol"><option value="MCX:GOLD1!">Gold · MCX continuous futures</option><option value="NSE:NIFTY">NIFTY 50 · NSE</option><option value="BSE:SENSEX">SENSEX · BSE</option></select></div>
+<div><label>Market</label><select id="indiaSymbol"><option value="GOLD">Gold · COMEX benchmark proxy</option><option value="NIFTY" selected>NIFTY 50 · NSE</option><option value="SENSEX">SENSEX · BSE</option></select></div>
 <div><label>Timeframe</label><select id="indiaInterval"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="D">1 day</option><option value="W">1 week</option></select></div>
 </div>
 <div class="actions"><button class="primary" onclick="loadIndiaChart()">Load chart</button><button onclick="openIndiaChart()">Open full chart ↗</button></div>
-<div id="indiaChartTitle" class="muted" style="margin:10px 0">NSE:NIFTY · 5m</div>
+<div id="indiaChartTitle" class="muted" style="margin:10px 0">NIFTY 50 · 5m</div>
 <div id="indiaChartFrame" style="width:100%;height:520px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#0a1728">
 <iframe id="indiaTradingView" title="Indian market chart" src="https://www.tradingview.com/widgetembed/?symbol=NSE%3ANIFTY&interval=5&theme=dark&style=1&locale=en&toolbarbg=081321&hide_top_toolbar=false&allow_symbol_change=true&saveimage=false&hideideas=true&withdateranges=true&details=true&hotlist=false&calendar=false" style="width:100%;height:100%;border:0" allowfullscreen loading="lazy"></iframe>
 </div>
-<div class="note">Gold uses the MCX continuous futures symbol (MCX:GOLD1!). NIFTY 50 uses NSE:NIFTY; Sensex uses BSE:SENSEX. These are chart displays, not Delta Exchange contracts. The existing BTC live feed and BTC-only AI strategies/backtest are unchanged; no BUY/SELL signals or orders are generated for these markets yet.</div>
+<div class="card">
+<h2>Gold · NIFTY · Sensex AI analysis</h2>
+<div class="muted">Rule-based trend and breakout analysis using historical OHLC data. This is separate from the BTC/Delta engine.</div>
+<div class="actions"><button class="primary" onclick="runIndiaAnalysis()">Analyze selected market</button><button onclick="runIndiaBacktest()">Run historical backtest</button></div>
+<div id="indiaAnalysisStatus" class="muted" style="margin-top:8px">Load analysis to fetch market candles.</div>
+<div class="grid" style="margin-top:10px">
+<div class="card"><h3>Decision</h3><div class="value amber" id="indiaDecision">WAIT</div></div>
+<div class="card"><h3>Latest close</h3><div class="value" id="indiaLast">—</div></div>
+<div class="card"><h3>Entry reference</h3><div class="value" id="indiaEntry">—</div></div>
+<div class="card"><h3>Stop-loss</h3><div class="value" id="indiaStop">—</div></div>
+<div class="card"><h3>Target · 2R</h3><div class="value" id="indiaTarget">—</div></div>
+<div class="card"><h3>Trend / RSI</h3><div class="value" id="indiaTrend" style="font-size:16px">—</div></div>
+</div>
+<div id="indiaAnalysisReason" class="muted">No market analysis yet.</div>
+<div class="note">Signal rules: EMA 9/21 trend alignment, 20-candle breakout, RSI filter and ATR-based stop. BUY/SELL means a historical technical setup, not an instruction to trade. No orders are placed.</div>
+</div>
+<div class="card">
+<h2>Market-specific backtest</h2>
+<div class="muted">Daily Donchian 20/10 breakout simulation on available historical data. Results include assumed fees and slippage, but exclude taxes, brokerage differences, spread, funding and market impact.</div>
+<div class="row">
+<div><label>Starting capital (₹)</label><input id="indiaBtCapital" type="number" value="100000" min="100"></div>
+<div><label>Position size (% equity)</label><input id="indiaBtSize" type="number" value="25" min="1" max="100"></div>
+<div><label>Fee per side (%)</label><input id="indiaBtFee" type="number" value="0.05" min="0" step="0.01"></div>
+<div><label>Slippage per side (%)</label><input id="indiaBtSlip" type="number" value="0.03" min="0" step="0.01"></div>
+</div>
+<div id="indiaBtStatus" class="muted" style="margin-top:8px">No backtest run yet.</div>
+<div class="grid" style="margin-top:10px">
+<div class="card"><h3>Total return</h3><div class="value" id="indiaBtReturn">—</div></div>
+<div class="card"><h3>Win rate</h3><div class="value" id="indiaBtWin">—</div></div>
+<div class="card"><h3>Max drawdown</h3><div class="value" id="indiaBtDD">—</div></div>
+<div class="card"><h3>Profit factor</h3><div class="value" id="indiaBtPF">—</div></div>
+<div class="card"><h3>Closed trades</h3><div class="value" id="indiaBtTrades">—</div></div>
+<div class="card"><h3>Ending equity</h3><div class="value" id="indiaBtEquity">—</div></div>
+</div>
+<div id="indiaBtLog" class="tablewrap muted">Trade log will appear after a run.</div>
+</div>
+<div class="note">Gold analysis currently uses a COMEX gold futures benchmark (GC=F) as a proxy, not MCX Gold futures. NIFTY and Sensex use their respective Yahoo Finance index feeds. Data may be delayed or limited by the provider. Verify live prices with your broker before making decisions.</div>
 </div>
 </section>
 <section class="tab active" id="home">
@@ -179,16 +215,72 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <script>
 let socket=null, products=[], tickerBySymbol={}, current='BTCUSD', candles=[], pendingInstall=null;
 const $=id=>document.getElementById(id);
+const indiaTvSymbols={GOLD:'COMEX:GC1!',NIFTY:'NSE:NIFTY',SENSEX:'BSE:SENSEX'};
+let indiaHistory=[];
 function indiaChartUrl(){
- const symbol=$('indiaSymbol').value,interval=$('indiaInterval').value;
+ const symbol=indiaTvSymbols[$('indiaSymbol').value]||'NSE:NIFTY',interval=$('indiaInterval').value;
  return 'https://www.tradingview.com/widgetembed/?symbol='+encodeURIComponent(symbol)+'&interval='+encodeURIComponent(interval)+'&theme=dark&style=1&locale=en&toolbarbg=081321&hide_top_toolbar=false&allow_symbol_change=true&saveimage=false&hideideas=true&withdateranges=true&details=true&hotlist=false&calendar=false';
 }
 function loadIndiaChart(){
- const symbol=$('indiaSymbol').value,interval=$('indiaInterval').value;
+ const market=$('indiaSymbol').value,interval=$('indiaInterval').value;
  $('indiaTradingView').src=indiaChartUrl();
- $('indiaChartTitle').textContent=symbol+' · '+({1:'1m',5:'5m',15:'15m',60:'1h',240:'4h',D:'1D',W:'1W'}[interval]||interval);
+ $('indiaChartTitle').textContent=({GOLD:'Gold · COMEX benchmark proxy',NIFTY:'NIFTY 50 · NSE',SENSEX:'Sensex · BSE'}[market])+' · '+({1:'1m',5:'5m',15:'15m',60:'1h',240:'4h',D:'1D',W:'1W'}[interval]||interval);
 }
 function openIndiaChart(){window.open(indiaChartUrl(),'_blank','noopener');}
+function indiaEma(values,period){const k=2/(period+1);let v=values[0];for(let i=1;i<values.length;i++)v=values[i]*k+v*(1-k);return v;}
+function indiaAtr(rows,p=14){if(rows.length<=p)return 0;let sum=0;for(let i=rows.length-p;i<rows.length;i++){const prev=rows[i-1].close;sum+=Math.max(rows[i].high-rows[i].low,Math.abs(rows[i].high-prev),Math.abs(rows[i].low-prev));}return sum/p;}
+function indiaRsi(values,p=14){if(values.length<=p)return 50;let up=0,down=0;for(let i=values.length-p;i<values.length;i++){const d=values[i]-values[i-1];if(d>0)up+=d;else down-=d;}return down===0?100:100-100/(1+(up/p)/(down/p));}
+async function fetchIndiaHistory(market,interval,range){
+ const url='/api/india-candles?market='+encodeURIComponent(market)+'&interval='+encodeURIComponent(interval)+'&range='+encodeURIComponent(range);
+ const r=await fetch(url,{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.detail||'Market history unavailable');
+ return (d.result||[]).map(x=>({time:+x.time,open:+x.open,high:+x.high,low:+x.low,close:+x.close,volume:+x.volume||0})).filter(x=>x.close>0&&Number.isFinite(x.close));
+}
+async function runIndiaAnalysis(){
+ const market=$('indiaSymbol').value,interval=$('indiaInterval').value;
+ $('indiaAnalysisStatus').textContent='Fetching '+market+' '+interval+' candles…';
+ try{
+  const range=interval==='1m'?'7d':(['5m','15m'].includes(interval)?'60d':(['1h','4h'].includes(interval)?'730d':'5y'));
+  const rows=await fetchIndiaHistory(market,interval,range);indiaHistory=rows;
+  if(rows.length<30)throw Error('Not enough candles returned to calculate the indicators.');
+  const closes=rows.map(x=>x.close),last=rows.at(-1),fast=indiaEma(closes,9),slow=indiaEma(closes,21),rsi=indiaRsi(closes),atr=indiaAtr(rows);
+  const prior=rows.slice(-21,-1),priorHigh=Math.max(...prior.map(x=>x.high)),priorLow=Math.min(...prior.map(x=>x.low));
+  const bullish=fast>slow&&last.close>fast&&last.close>priorHigh&&rsi>=50&&rsi<=75;
+  const bearish=fast<slow&&last.close<fast&&last.close<priorLow&&rsi>=25&&rsi<=50;
+  const side=bullish?1:bearish?-1:0,decision=side===1?'BUY SETUP':side===-1?'SELL SETUP':'WAIT';
+  const entry=side?last.close:null,stop=side?entry-side*1.5*atr:null,target=side?entry+side*3*atr:null;
+  $('indiaDecision').textContent=decision;$('indiaDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
+  $('indiaLast').textContent=n(last.close);$('indiaEntry').textContent=entry?n(entry):'—';$('indiaStop').textContent=stop?n(stop):'—';$('indiaTarget').textContent=target?n(target):'—';
+  $('indiaTrend').textContent=(fast>slow?'Bullish':fast<slow?'Bearish':'Neutral')+' · RSI '+rsi.toFixed(1);
+  $('indiaAnalysisReason').textContent=side===1?'Bullish EMA 9/21 alignment, close above the previous 20-candle high and RSI confirmation. Stop is 1.5 ATR below entry; target is 3 ATR above entry.':side===-1?'Bearish EMA 9/21 alignment, close below the previous 20-candle low and RSI confirmation. Stop is 1.5 ATR above entry; target is 3 ATR below entry.':'No complete breakout setup. EMA 9/21, 20-candle breakout and RSI conditions are not all aligned; wait rather than force a trade.';
+  $('indiaAnalysisStatus').textContent='Loaded '+rows.length+' candles · '+dName(market)+' · '+interval+' · Source: Yahoo Finance; quotes may be delayed.';
+ }catch(e){$('indiaAnalysisStatus').textContent='Analysis unavailable: '+e.message;$('indiaDecision').textContent='WAIT';$('indiaDecision').className='value amber';$('indiaAnalysisReason').textContent='No signal: market data is unavailable or insufficient.';}
+}
+function dName(m){return ({GOLD:'Gold COMEX proxy',NIFTY:'NIFTY 50',SENSEX:'BSE Sensex'}[m]||m);}
+async function runIndiaBacktest(){
+ const market=$('indiaSymbol').value;
+ $('indiaBtStatus').textContent='Downloading daily history and simulating Donchian 20/10…';
+ try{
+  const rows=await fetchIndiaHistory(market,'1d','5y');
+  if(rows.length<80)throw Error('Not enough daily history for a meaningful backtest.');
+  const capital=+$('indiaBtCapital').value,sizePct=+$('indiaBtSize').value/100,fee=+$('indiaBtFee').value/100,slip=+$('indiaBtSlip').value/100;
+  if(!(capital>0&&sizePct>0&&sizePct<=1&&fee>=0&&slip>=0))throw Error('Check capital, position size and cost assumptions.');
+  let equity=capital,peak=capital,maxDD=0,pos=0,entry=0,trades=[],wins=0,grossWin=0,grossLoss=0;
+  const closeTrade=(price,time,reason)=>{if(!pos)return;const gross=pos*(price/entry-1),net=gross-2*(fee+slip),pnl=equity*sizePct*net;equity+=pnl;trades.push({side:pos>0?'LONG':'SHORT',entry,exit:price,pnl,time,reason});if(pnl>0){wins++;grossWin+=pnl;}else grossLoss+=Math.abs(pnl);pos=0;entry=0;};
+  for(let i=20;i<rows.length-1;i++){
+   const c=rows[i],next=rows[i+1],prior=rows.slice(i-20,i),hi=Math.max(...prior.map(x=>x.high)),lo=Math.min(...prior.map(x=>x.low)),ex=rows.slice(Math.max(0,i-10),i),eh=Math.max(...ex.map(x=>x.high)),el=Math.min(...ex.map(x=>x.low));
+   if(pos===1&&c.close<el)closeTrade(next.open,next.time,'10-day channel exit');else if(pos===-1&&c.close>eh)closeTrade(next.open,next.time,'10-day channel exit');
+   if(!pos){if(c.close>hi){pos=1;entry=next.open;}else if(c.close<lo){pos=-1;entry=next.open;}}
+   peak=Math.max(peak,equity);maxDD=Math.max(maxDD,(peak-equity)/peak);
+  }
+  if(pos)closeTrade(rows.at(-1).close,rows.at(-1).time,'End of test');
+  const total=trades.length,losses=total-wins,pf=grossLoss?grossWin/grossLoss:(grossWin?Infinity:0),ret=(equity/capital-1)*100;
+  $('indiaBtReturn').textContent=ret.toFixed(2)+'%';$('indiaBtReturn').className='value '+(ret>=0?'green':'red');
+  $('indiaBtWin').textContent=(total?wins/total*100:0).toFixed(1)+'%';$('indiaBtDD').textContent=(maxDD*100).toFixed(2)+'%';$('indiaBtPF').textContent=Number.isFinite(pf)?pf.toFixed(2):(grossWin?'∞':'0');
+  $('indiaBtTrades').textContent=total;$('indiaBtEquity').textContent=money(equity);
+  $('indiaBtStatus').textContent='Completed on '+rows.length+' daily candles · '+wins+' wins · '+losses+' losses · '+dName(market)+'. Historical simulation only.';
+  $('indiaBtLog').innerHTML=trades.length?'<table><thead><tr><th>Side</th><th>Entry</th><th>Exit</th><th>Net P&L</th><th>Exit reason</th></tr></thead><tbody>'+trades.slice(-25).reverse().map(t=>'<tr><td>'+t.side+'</td><td>'+n(t.entry)+'</td><td>'+n(t.exit)+'</td><td class="'+(t.pnl>=0?'green':'red')+'">'+money(t.pnl)+'</td><td>'+t.reason+'</td></tr>').join('')+'</tbody></table>':'No trades triggered in this period.';
+ }catch(e){$('indiaBtStatus').textContent='Backtest unavailable: '+e.message;}
+}
 function switchTab(id){document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('active',e.id===id));document.querySelectorAll('nav button').forEach(e=>e.classList.toggle('active',e.dataset.tab===id))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 function n(v){return v==null||v===''?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:4})}
