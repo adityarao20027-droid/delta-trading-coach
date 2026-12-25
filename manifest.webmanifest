@@ -1,0 +1,13 @@
+{
+  "name": "Delta Trading Coach",
+  "short_name": "Delta Coach",
+  "description": "Live Delta Exchange India market dashboard and risk calculator. Analysis only.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#081321",
+  "theme_color": "#081321",
+  "icons": [
+    { "src": "/static/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
