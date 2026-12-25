@@ -105,11 +105,13 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </section>
 
 <section class="tab" id="risk">
-<div class="card"><h2>Position risk calculator</h2><div class="row"><div><label>Account capital (₹)</label><input id="capital" type="number" value="50000"></div><div><label>Risk per trade (%)</label><input id="riskPct" type="number" value="0.5" step="0.1"></div></div>
+<div class="card"><h2>Position risk calculator · Your profile</h2>
+<div class="row"><div><label>Account capital (₹)</label><input id="capital" type="number" value="50000"></div><div><label>Risk per trade (%)</label><input id="riskPct" type="number" value="0.5" step="0.1"></div></div>
+<div class="row"><div><label>Preferred leverage (maximum)</label><select id="leverage"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option><option value="20" selected>20x</option></select></div><div><label>Trading style</label><input id="tradingStyle" value="Scalping + Intraday + Swing" readonly></div></div>
 <div class="row"><div><label>Entry price</label><input id="entry" type="number" step="any"></div><div><label>Stop price</label><input id="stop" type="number" step="any"></div></div>
 <div class="row"><div><label>Contract multiplier / unit value</label><input id="multiplier" type="number" value="1" step="any"></div><div><label>Estimated costs + slippage (₹)</label><input id="costs" type="number" value="0" step="any"></div></div>
 <button class="primary" onclick="calcRisk()">Calculate max size</button><div id="riskResult" class="muted" style="margin-top:12px">Enter entry and stop to calculate.</div>
-<div class="note">The multiplier is contract-specific. Do not assume one contract equals one coin. Check Delta product specifications. This calculation is only as accurate as your inputs and excludes liquidation/gap risk.</div></div>
+<div class="note"><b>Risk guardrails:</b> ₹250 maximum planned risk per trade (0.5%); ₹750 daily stop (1.5%); stop after 2 consecutive losses; minimum planned reward:risk 1:2. 20x is a leverage ceiling, not a target. The calculator estimates margin only; it does not model Delta's maintenance margin, liquidation, funding, gaps or partial fills. Confirm the exact contract multiplier, fees and liquidation price before trading.</div></div>
 </section>
 
 <section class="tab" id="journal">
@@ -204,7 +206,7 @@ async function getProducts(){
 }
 function renderProducts(){let q=($('search').value||'').toUpperCase(),arr=products.filter(p=>(p.symbol||'').toUpperCase().includes(q)||(p.underlying_asset?.symbol||'').toUpperCase().includes(q)).slice(0,100);$('products').innerHTML=arr.length?'<table><thead><tr><th>Symbol</th><th>Type</th><th>Expiry</th><th></th></tr></thead><tbody>'+arr.map(p=>`<tr><td>${esc(p.symbol)}</td><td>${esc(p.contract_type||'')}</td><td>${esc(p.expiry_date||'—')}</td><td><button class="small" onclick="selectProduct('${esc(p.symbol)}')">Select</button></td></tr>`).join('')+'</tbody></table>':'<p class="muted">No matching live products.</p>'}
 function selectProduct(s){current=s;$('symbol').value=s;switchTab('home');changeSymbol()}
-function calcRisk(){let cap=+$('capital').value,pct=+$('riskPct').value,en=+$('entry').value,st=+$('stop').value,m=+$('multiplier').value||1,c=+$('costs').value||0,b=cap*pct/100,per=Math.abs(en-st)*m+c,size=per>0?Math.floor(b/per):0;$('riskResult').innerHTML=`Risk budget: <b>${money(b)}</b><br>Risk per contract/unit: ${money(per)}<br>Maximum size: <b>${size}</b><br>Planned stop risk: ${money(size*per)}<br><b class="${size?'green':'red'}">${size?'Size calculated — verify contract multiplier and liquidation risk.':'NO TRADE — invalid inputs or risk budget too small.'}</b>`}
+function calcRisk(){let cap=+$('capital').value,pct=+$('riskPct').value,en=+$('entry').value,st=+$('stop').value,m=+$('multiplier').value||1,c=+$('costs').value||0,lev=+$('leverage').value||1,b=cap*pct/100,per=Math.abs(en-st)*m+c,size=per>0?Math.floor(b/per):0,notional=size*en*m,margin=notional/lev,valid=cap>0&&pct>0&&pct<=0.5&&en>0&&st>0&&en!==st&&m>0&&c>=0&&size>0;$('riskResult').innerHTML=`Risk budget: <b>${money(b)}</b><br>Risk per contract/unit incl. entered costs: ${money(per)}<br>Maximum size: <b>${size}</b><br>Estimated position notional: ${money(notional)}<br>Estimated initial margin at ${lev}x: <b>${money(margin)}</b><br>Planned stop risk: ${money(size*per)}<br><b class="${valid?'green':'red'}">${valid?'Size estimate only — verify contract multiplier, fees, margin and liquidation price.':'NO TRADE — check inputs; risk must be 0.5% or less and stop must differ from entry.'}</b>`}
 
 let yearlyCandles=[];
 function candleFromApi(x){let t=Number(x.time??x.t);if(t>1e12)t=Math.floor(t/1000);return {time:t,open:+(x.open??x.o),high:+(x.high??x.h),low:+(x.low??x.l),close:+(x.close??x.c),volume:+(x.volume??x.v??0)}}
