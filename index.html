@@ -304,7 +304,7 @@ function connect(){
   socket.onopen=()=>{lastWsMessage=Date.now();socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value);setStatus(true,'WebSocket connected · waiting for feed')};
   socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}
    lastWsMessage=Date.now();
-   if(d.type==='ticker'){(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d)}
+   if(d.type==='ticker'){(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d);if(d.sy===current||(d.d||[]).some(t=>(t.s||d.sy)===current))scheduleAutoAnalysis()}
    if(d.type?.startsWith('candlestick_')&&d.sy===current){updateCandle(d);setStatus(true,'Live WebSocket')}
    if(d.type==='subscriptions'){const failed=(d.channels||[]).filter(x=>x.error);if(failed.length)setStatus(false,'Subscription error: '+failed.map(x=>x.error).join('; '))}
    if(d.type==='heartbeat')setStatus(true,'Live WebSocket');
@@ -319,7 +319,7 @@ async function pollTicker(){
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Ticker request failed');
   const rows=Array.isArray(d.result)?d.result:(Array.isArray(d)?d:[d.result||d]);
   const t=rows.find(x=>(x.symbol||x.s||x.sy)===current)||rows[0];
-  if(t){renderTicker(t);if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup')}
+  if(t){renderTicker(t);if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup');scheduleAutoAnalysis()}
  }catch(e){if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message)}
 }
 function renderTicker(raw){
@@ -337,7 +337,7 @@ function updateCandle(d){
  $('price').textContent=n(d.c);$('selected').textContent=current+' · live candle close';
  const c={time:Math.floor(Number(d.ts)/1e6),open:+d.o,high:+d.h,low:+d.l,close:+d.c,volume:+d.v||0};
  let last=candles[candles.length-1];if(last&&last.time===c.time)candles[candles.length-1]=c;else candles.push(c);
- if(candles.length>300)candles.shift();drawChart();analyze();
+ if(candles.length>300)candles.shift();drawChart();analyze();scheduleAutoAnalysis();
 }
 async function loadCandles(){
  const symbol=$('symbol').value.trim().toUpperCase()||current,res=$('resolution').value;
@@ -366,6 +366,19 @@ function analyze(){
  let reason=`EMA 9: ${n(e9)} · EMA 21: ${n(e21)} · latest close: ${n(last)}. Recent candle move: ${n(body)}.`;
  $('signal').innerHTML=`<b class="${view.startsWith('BULL')?'green':view.startsWith('BEAR')?'red':'amber'}">${view}</b><br>${reason}<br><span class="muted">Wait for price-action confirmation and define invalidation before considering any trade.</span>`;
  $('analysisText').innerHTML=`<b>${view}</b><br>${reason}<br>Candles analyzed: ${candles.length}. This is a simple moving-average context only. It does not assess funding, liquidation distance, fees, order-book depth or event risk.`;
+}
+
+// Live AI refresh scheduler: both engines re-fetch current timeframe candles automatically; page refresh is not required.
+let autoAnalysisTimer=null,autoAnalysisLast=0;
+function scheduleAutoAnalysis(){
+ if(autoAnalysisTimer)return;
+ const delay=Math.max(0,12000-(Date.now()-autoAnalysisLast));
+ autoAnalysisTimer=setTimeout(async()=>{
+  autoAnalysisTimer=null;
+  if(document.hidden)return;
+  autoAnalysisLast=Date.now();
+  await Promise.allSettled([runMultiTimeframe(),runMayankAnalysis()]);
+ },delay);
 }
 
 // Multi-timeframe decision engine: deterministic rules, not a generative AI forecast.
@@ -620,5 +633,5 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(smartAlerts)runMultiTimeframe()},60000);setInterval(()=>{if(mayankAlerts)runMayankAnalysis()},60000);
+renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(!document.hidden)scheduleAutoAnalysis()},15000);
 </script></body></html>
