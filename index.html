@@ -30,7 +30,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
 
 <section class="tab active" id="home">
 <div class="grid">
@@ -74,7 +74,28 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="note">Method: daily swing pivots (3 candles left/right), BOS/CHoCH from confirmed swing levels, EMA 20/50/200, RSI 14 and ATR 14. This is deterministic technical analysis, not AI and not a prediction. A BUY/SELL bias is a research alert, not an instruction. Validate on lower timeframes and use a hard stop.</div>
 </div>
 </section>
-<section class="tab" id="news">
+<section class="tab" id="backtest">
+<div class="card"><h2>Historical strategy backtest</h2>
+<p class="muted">Tests a transparent daily Donchian breakout system on the downloaded historical candles. This is a historical simulation, not a forecast.</p>
+<div class="grid">
+<label>Starting capital<input id="btCapital" type="number" min="100" value="100000"></label>
+<label>Fee per side (%)<input id="btFee" type="number" min="0" max="2" step="0.01" value="0.05"></label>
+<label>Slippage per side (%)<input id="btSlip" type="number" min="0" max="2" step="0.01" value="0.03"></label>
+<label>Position size (% equity)<input id="btSize" type="number" min="1" max="100" value="25"></label>
+</div>
+<button class="primary" onclick="runBacktest()">Run backtest on loaded 1-year data</button>
+<div id="btStatus" class="muted">Load daily history in the 1-Year Structure tab first.</div>
+<div class="grid" style="margin-top:12px">
+<div class="card"><h3>Total return</h3><div class="value" id="btReturn">—</div></div>
+<div class="card"><h3>Win rate</h3><div class="value" id="btWin">—</div></div>
+<div class="card"><h3>Max drawdown</h3><div class="value" id="btDD">—</div></div>
+<div class="card"><h3>Profit factor</h3><div class="value" id="btPF">—</div></div>
+<div class="card"><h3>Closed trades</h3><div class="value" id="btTrades">—</div></div>
+<div class="card"><h3>Ending equity</h3><div class="value" id="btEquity">—</div></div>
+</div>
+<div class="card"><h3>Trade log</h3><div id="btLog" class="muted">No backtest run yet.</div></div>
+<div class="note">Rules: close above prior 20-day high enters long next day's open; close below prior 20-day low enters short next day's open; exit on opposite 10-day channel break, with next-open execution. No look-ahead in entry/exit. Fees and slippage are applied on entry and exit. One position at a time; no leverage, funding, liquidation, taxes or partial fills modeled. Results depend on available exchange history and chosen costs.</div>
+</div></section>\n<section class="tab" id="news">
 <div class="card"><h2>Latest Bitcoin & crypto headlines</h2><div class="muted">Headlines from public CoinDesk and Cointelegraph RSS feeds.</div>
 <div class="actions"><button class="primary" onclick="loadNews()">Refresh news</button><span id="newsStatus" class="muted"></span></div>
 <div id="newsList" style="margin-top:10px">Loading headlines…</div>
@@ -200,7 +221,46 @@ async function loadYearAnalysis(){
   $('yearStatus').textContent='Loaded '+rows.length+' daily candles · '+new Date(rows[0].time*1000).toLocaleDateString()+' to '+new Date(rows.at(-1).time*1000).toLocaleDateString();
  }catch(e){$('yearStatus').textContent='Could not analyze: '+e.message;$('structureRead').textContent='Historical analysis unavailable. Check symbol and try again.'}
 }
-function newsTone(title){let t=title.toLowerCase();if(/hack|exploit|lawsuit|ban|crash|liquidat|outflow|sell-off|probe|fraud|attack/.test(t))return 'Risk headline';if(/etf inflow|approval|adoption|record high|surge|rally|partnership|upgrade/.test(t))return 'Potentially positive';return 'Needs review'}
+
+function runBacktest(){
+ const rows=yearlyCandles;
+ if(!rows||rows.length<80){$('btStatus').textContent='Not enough historical candles. Open 1-Year Structure and load daily data first.';return}
+ const capital=+$('btCapital').value,fee=+$('btFee').value/100,slip=+$('btSlip').value/100,sizePct=+$('btSize').value/100;
+ if(!(capital>0&&fee>=0&&slip>=0&&sizePct>0&&sizePct<=1)){ $('btStatus').textContent='Check capital, costs and position size inputs.';return}
+ let equity=capital,peak=capital,maxDD=0,position=0,entry=0,entryTime=0,entryCost=0,trades=[],grossWin=0,grossLoss=0;
+ const costs=fee+slip;
+ function closeTrade(price,time,reason){
+  if(!position)return;
+  const gross=position*(price/entry-1);
+  const net=gross-2*costs;
+  const pnl=equity*sizePct*net;
+  equity+=pnl;
+  trades.push({side:position>0?'LONG':'SHORT',entry,exit:price,pnl,ret:net*100,entryTime,exitTime:time,reason});
+  if(pnl>0)grossWin+=pnl;else grossLoss+=Math.abs(pnl);
+  position=0;entry=0;
+ }
+ for(let i=20;i<rows.length-1;i++){
+  const c=rows[i],next=rows[i+1];
+  const prior=rows.slice(i-20,i),hi=Math.max(...prior.map(x=>x.high)),lo=Math.min(...prior.map(x=>x.low));
+  const exitPrior=rows.slice(Math.max(0,i-10),i),exitHi=Math.max(...exitPrior.map(x=>x.high)),exitLo=Math.min(...exitPrior.map(x=>x.low));
+  if(position===1&&c.close<exitLo)closeTrade(next.open,next.time,'10-day channel exit');
+  else if(position===-1&&c.close>exitHi)closeTrade(next.open,next.time,'10-day channel exit');
+  if(position===0){
+   if(c.close>hi){position=1;entry=next.open;entryTime=next.time}
+   else if(c.close<lo){position=-1;entry=next.open;entryTime=next.time}
+  }
+  peak=Math.max(peak,equity);maxDD=Math.max(maxDD,(peak-equity)/peak);
+ }
+ if(position)closeTrade(rows.at(-1).close,rows.at(-1).time,'End of test');
+ const wins=trades.filter(t=>t.pnl>0).length,losses=trades.length-wins,ret=(equity/capital-1)*100,pf=grossLoss?grossWin/grossLoss:(grossWin?Infinity:0);
+ $('btReturn').textContent=ret.toFixed(2)+'%';$('btReturn').className='value '+(ret>=0?'green':'red');
+ $('btWin').textContent=(trades.length?wins/trades.length*100:0).toFixed(1)+'%';
+ $('btDD').textContent=(maxDD*100).toFixed(2)+'%';$('btPF').textContent=Number.isFinite(pf)?pf.toFixed(2):(grossWin?'∞':'0.00');
+ $('btTrades').textContent=trades.length;$('btEquity').textContent=money(equity);
+ $('btStatus').textContent='Completed on '+rows.length+' daily candles. '+wins+' wins · '+losses+' losses. Results are simulated and include selected transaction costs.';
+ $('btLog').innerHTML=trades.length?'<table><thead><tr><th>Side</th><th>Entry</th><th>Exit</th><th>Net P&L</th><th>Return</th><th>Reason</th></tr></thead><tbody>'+trades.slice(-30).reverse().map(t=>'<tr><td>'+t.side+'</td><td>'+n(t.entry)+'</td><td>'+n(t.exit)+'</td><td class="'+(t.pnl>=0?'green':'red')+'">'+money(t.pnl)+'</td><td>'+t.ret.toFixed(2)+'%</td><td>'+t.reason+'</td></tr>').join('')+'</tbody></table>':'No trades triggered by these rules in the selected data.';
+}
+\nfunction newsTone(title){let t=title.toLowerCase();if(/hack|exploit|lawsuit|ban|crash|liquidat|outflow|sell-off|probe|fraud|attack/.test(t))return 'Risk headline';if(/etf inflow|approval|adoption|record high|surge|rally|partnership|upgrade/.test(t))return 'Potentially positive';return 'Needs review'}
 async function loadNews(){
  $('newsStatus').textContent='Fetching headlines…';
  try{let r=await fetch('/api/news'),d=await r.json();if(!r.ok)throw Error(d.detail||'News request failed');
