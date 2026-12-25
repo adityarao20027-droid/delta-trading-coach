@@ -125,25 +125,41 @@ function n(v){return v==null||v===''?'—':Number(v).toLocaleString('en-IN',{max
 function money(v){return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2})}
 function setStatus(ok,msg){$('connection').className='pill '+(ok?'ok':'');$('connection').textContent=ok?'● Live feed connected':'● '+(msg||'Feed disconnected')}
 function sendSubscribe(symbol,res){if(socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'subscribe',payload:{channels:[{name:'ticker',symbols:[symbol]},{name:'candlestick_'+res,symbols:[symbol]}]}}));}}
+let reconnectTimer=null, lastWsMessage=0;
 function connect(){
- socket=new WebSocket('wss://public-socket.india.delta.exchange');
- socket.onopen=()=>{setStatus(true,'Connected');socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value)};
- socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}
- if(d.type==='ticker'){let items=d.d||[];items.forEach(t=>{tickerBySymbol[t.s]=t;if(t.s===current)renderTicker(t)});}
- if(d.type?.startsWith('candlestick_')&&d.sy===current){updateCandle(d)}
- if(d.type==='heartbeat')setStatus(true,'Connected');
- };
- socket.onclose=()=>{setStatus(false,'Reconnecting…');setTimeout(connect,3000)};
- socket.onerror=()=>setStatus(false,'Socket error');
+ if(socket && (socket.readyState===WebSocket.OPEN || socket.readyState===WebSocket.CONNECTING)) return;
+ try {
+  socket=new WebSocket('wss://public-socket.india.delta.exchange');
+  socket.onopen=()=>{lastWsMessage=Date.now();socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value);setStatus(true,'WebSocket connected · waiting for feed')};
+  socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}
+   lastWsMessage=Date.now();
+   if(d.type==='ticker'){(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d)}
+   if(d.type?.startsWith('candlestick_')&&d.sy===current){updateCandle(d);setStatus(true,'Live WebSocket')}
+   if(d.type==='subscriptions'){const failed=(d.channels||[]).filter(x=>x.error);if(failed.length)setStatus(false,'Subscription error: '+failed.map(x=>x.error).join('; '))}
+   if(d.type==='heartbeat')setStatus(true,'Live WebSocket');
+  };
+  socket.onclose=()=>{setStatus(false,'WebSocket reconnecting · REST backup active');if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,5000)};
+  socket.onerror=()=>setStatus(false,'WebSocket error · REST backup active');
+ } catch(e){setStatus(false,'WebSocket unavailable · REST backup active');if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,5000)}
 }
-function renderTicker(t){
- const price=t.d?.[0]?.last_price ?? t.last_price ?? t.d?.[0]?.m ?? t.mark_price;
+async function pollTicker(){
+ try{
+  const r=await fetch('/api/tickers?symbol='+encodeURIComponent(current),{cache:'no-store'});
+  const d=await r.json();if(!r.ok)throw Error(d.detail||'Ticker request failed');
+  const rows=Array.isArray(d.result)?d.result:(Array.isArray(d)?d:[d.result||d]);
+  const t=rows.find(x=>(x.symbol||x.s||x.sy)===current)||rows[0];
+  if(t){renderTicker(t);if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup')}
+ }catch(e){if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message)}
+}
+function renderTicker(raw){
+ const t=raw?.d?.[0]||raw||{};
+ const price=t.last_price??t.close??t.ohlc?.[3]??t.m??t.mark_price??t.markPrice;
  $('price').textContent=price!=null?n(price):'—';$('selected').textContent=current+' · live ticker';
- let pct=t.d?.[0]?.change_24h ?? t.change_24h ?? t.mark_change_24h;
+ const pct=t.change_24h??t.m24hc??t.mark_change_24h;
  $('change').textContent=pct!=null?n(pct)+'%':'—';$('change').className='value '+(Number(pct)>=0?'green':'red');
- $('mark').textContent=t.d?.[0]?.m?n(t.d[0].m):n(t.mark_price);
- $('oi').textContent=t.d?.[0]?.oi?.[0]?n(t.d[0].oi[0]):n(t.oi);
- const q=t.d?.[0]?.qiv,g=t.d?.[0]?.g;
+ $('mark').textContent=n(t.m??t.mark_price??t.markPrice);
+ $('oi').textContent=t.oi?.[0]!=null?n(t.oi[0]):n(t.oi);
+ const q=t.qiv,g=t.g;
  $('greeks').textContent=g?`Delta ${g[0]} · Gamma ${g[1]} · Theta ${g[3]} · Vega ${g[4]} · IV ${q?.[2]??'—'}`:'Greeks/IV not supplied for this contract or ticker payload.';
 }
 function updateCandle(d){
@@ -276,5 +292,5 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();getProducts();loadCandles();loadYearAnalysis();loadNews();
+renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();
 </script></body></html>
