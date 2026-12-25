@@ -31,6 +31,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
 <nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<div id="globalSignal" class="card" style="margin:10px 0;padding:12px;border:1px solid var(--line)"><b>LIVE SIGNAL MONITOR</b> · <span class="green">Mayank alerts ON</span> · <span class="green">Smart alerts ON</span><div id="globalSignalText" class="muted">Monitoring starts automatically while this app is open. Phone notifications require browser permission.</div></div>
 
 <section class="tab" id="india">
 <div class="card">
@@ -101,7 +102,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <section class="tab" id="coach">
 <div class="card"><h2>AI trade decision engine · BTCUSD coach</h2>
 <div class="muted">The Trade Room-inspired 9/15 EMA pullback strategy adapted for BTC. Rule-based analysis only; no machine-learning prediction or order placement.</div>
-<div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 9/15 EMA setup · 5m / 15m / 1h / 4h / 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Enable smart alerts</button></div>
+<div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 9/15 EMA setup · 5m / 15m / 1h / 4h / 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Smart alerts ON · Enable phone notifications</button></div>
 <div id="coachStatus" class="muted" style="margin-top:8px">Run multi-timeframe analysis to build a trade plan.</div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Decision</h3><div class="value amber" id="coachDecision">WAIT</div></div>
@@ -122,7 +123,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card">
 <h2>Mayank AI Strategy · The Trade Room-inspired</h2>
 <div class="muted">Separate 5-minute BTC scalping engine based on the publicly documented 9 EMA + 15 EMA method. This module does not change the existing AI Coach.</div>
-<div class="actions"><button class="primary" onclick="runMayankAnalysis()">Analyze Mayank setup · BTC / selected contract</button><button onclick="toggleMayankAlerts()" id="mayankAlertToggle">Enable Mayank alerts</button></div>
+<div class="actions"><button class="primary" onclick="runMayankAnalysis()">Analyze Mayank setup · BTC / selected contract</button><button onclick="toggleMayankAlerts()" id="mayankAlertToggle">Mayank alerts ON · Enable phone notifications</button></div>
 <div id="mayankStatus" class="muted" style="margin-top:8px">Waiting for analysis. Uses completed 5-minute candles and public Delta data.</div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Mayank signal</h3><div class="value amber" id="mayankDecision">WAIT</div><div class="muted" id="mayankSignalType">No confirmed setup</div></div>
@@ -361,7 +362,7 @@ function analyze(){
 
 // Multi-timeframe decision engine: deterministic rules, not a generative AI forecast.
 const coachFrames=[['5m','5m',240],['15m','15m',240],['1h','1h',240],['4h','4h',240],['1D','1d',240]];
-let coachData={},coachLastSignal='',smartAlerts=false,coachBusy=false;
+let coachData={},coachLastSignal='',smartAlerts=true,coachBusy=false;
 async function fetchFrame(symbol,res,count){
  const end=Math.floor(Date.now()/1000),mins={'5m':5,'15m':15,'1h':60,'4h':240,'1d':1440}[res];
  const start=end-mins*60*count;
@@ -419,7 +420,7 @@ function renderCoach(){
  $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
  $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
  $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
- if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;sendCoachAlert(decision+' '+current,'9/15 EMA setup · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1));}}
+ if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;const msg='9/15 EMA setup · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1);showGlobalSignal(decision,current+' · '+msg,side);sendCoachAlert(decision+' '+current,msg);}}
  if(!side)coachLastSignal='';
 }
 async function runMultiTimeframe(){
@@ -430,7 +431,7 @@ async function runMultiTimeframe(){
 }
 
 // Independent Mayank / Trade Room-inspired 9/15 EMA BTC scalping engine.
-let mayankBusy=false,mayankAlerts=false,mayankLastAlert='';
+let mayankBusy=false,mayankAlerts=true,mayankLastAlert='';
 function mayankPattern(rows,side){
  if(!rows||rows.length<2)return {ok:false,name:'No pattern'};
  const c=rows.at(-1),range=Math.max(c.high-c.low,1e-9),body=Math.abs(c.close-c.open);
@@ -482,23 +483,23 @@ async function runMayankAnalysis(){
   $('mayankChecklist').innerHTML=labels.map((x,i)=>mayankCheckRow(x,checks[i])).join('');
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
   $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
-  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;sendMayankAlert(signal+' · '+symbol,'Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target));}}
-  if(!side||!triggered)mayankLastAlert='';
+  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
+  if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
  }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
  finally{mayankBusy=false;}
 }
-async function toggleMayankAlerts(){
- if(!('Notification'in window)){alert('This browser does not support notifications. Keep the app open and check Mayank AI.');return}
- if(!mayankAlerts){let p=Notification.permission;if(p==='default')p=await Notification.requestPermission();if(p!=='granted'){alert('Allow browser notifications to receive Mayank setup alerts.');return}mayankAlerts=true;$('mayankAlertToggle').textContent='Disable Mayank alerts';runMayankAnalysis();}
- else{mayankAlerts=false;$('mayankAlertToggle').textContent='Enable Mayank alerts';}
+function showGlobalSignal(title,body,side){
+ const el=$('globalSignalText');if(el){el.innerHTML='<b class="'+(side>0?'green':'red')+'">'+title+'</b> · '+body+' · '+new Date().toLocaleTimeString();}
 }
+async function requestPhoneNotifications(){
+ if(!('Notification'in window)){alert('This browser does not support phone notifications. In-app alerts will continue while the app is open.');return}
+ let p=Notification.permission;if(p==='default')p=await Notification.requestPermission();
+ if(p==='granted'){alert('Phone notifications allowed. Mayank and Smart alerts are already ON. Keep the app open for continuous monitoring.');}
+ else{alert('Phone notifications are not allowed. In-app monitoring remains ON while the app is open. You can allow notifications in Android site settings.');}
+}
+function toggleMayankAlerts(){mayankAlerts=true;$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';requestPhoneNotifications();}
 function sendMayankAlert(title,body){if('Notification'in window&&Notification.permission==='granted')new Notification('Mayank AI · '+title,{body,tag:'mayank-ai-'+current});}
-
-async function toggleSmartAlerts(){
- if(!('Notification'in window)){alert('This browser does not support notifications. Keep the app open and check the AI Coach tab.');return}
- if(!smartAlerts){let permission=Notification.permission;if(permission==='default')permission=await Notification.requestPermission();if(permission!=='granted'){alert('Allow notifications in your browser settings to receive setup alerts.');return}smartAlerts=true;$('alertToggle').textContent='Disable smart alerts';$('coachStatus').textContent='Smart alerts enabled. Keep this app open for browser notifications.';runMultiTimeframe();}
- else{smartAlerts=false;$('alertToggle').textContent='Enable smart alerts';$('coachStatus').textContent='Smart alerts disabled.';}
-}
+function toggleSmartAlerts(){smartAlerts=true;$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';requestPhoneNotifications();}
 function sendCoachAlert(title,body){if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body,tag:'delta-coach-'+current});}
 
 async function getProducts(){
@@ -599,5 +600,5 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();setInterval(()=>{if(smartAlerts)runMultiTimeframe()},60000);
+renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(smartAlerts)runMultiTimeframe()},60000);setInterval(()=>{if(mayankAlerts)runMayankAnalysis()},60000);
 </script></body></html>
