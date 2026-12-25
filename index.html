@@ -506,7 +506,7 @@ async function runMayankAnalysis(){
   const labels=['9/15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Qualifying pin bar / marubozu / strong-body candle','Signal candle closes on correct side of 9 EMA','Price breaks signal candle high (buy) / low (sell)'];
   $('mayankChecklist').innerHTML=labels.map((x,i)=>mayankCheckRow(x,checks[i])).join('');
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
-  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';\n renderLiquidity('mayankLiquidity',rows,await fetchFrame(symbol,'1d',40));
+  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';\n renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
   if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
  }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
@@ -698,5 +698,12 @@ function renderLiquidity(targetId,rows,dailyRows=[]){
  if(m.events.length&&smartAlerts){const key=current+'|liq|'+m.events.map(x=>x.name).join(',')+'|'+rows.at(-1).time;if(key!==liquidityAlertKey){liquidityAlertKey=key;const e=m.events[0];sendCoachAlert('Liquidity '+e.name+' · '+current,e.detail+' Level '+n(e.price));}}
  return m;
 }
-let liquidityAlertKey='';
+let liquidityAlertKey='',liquidityDailyCache={};
+async function getLiquidityDaily(symbol){
+ const cached=liquidityDailyCache[symbol];
+ if(cached&&Date.now()-cached.time<300000)return cached.rows;
+ const rows=await fetchFrame(symbol,'1d',40);
+ liquidityDailyCache[symbol]={time:Date.now(),rows};
+ return rows;
+}
 \n</script></body></html>
