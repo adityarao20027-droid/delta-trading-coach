@@ -30,8 +30,24 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
 
+<section class="tab" id="india">
+<div class="card">
+<h2>Indian markets · Live charts</h2>
+<div class="muted">Separate market charts for MCX Gold, NIFTY 50 and BSE Sensex. Charts are embedded from TradingView; quotes and intraday availability depend on TradingView's exchange-data permissions and may be delayed.</div>
+<div class="row">
+<div><label>Market</label><select id="indiaSymbol"><option value="MCX:GOLD1!">Gold · MCX continuous futures</option><option value="NSE:NIFTY">NIFTY 50 · NSE</option><option value="BSE:SENSEX">SENSEX · BSE</option></select></div>
+<div><label>Timeframe</label><select id="indiaInterval"><option value="1">1 minute</option><option value="5" selected>5 minutes</option><option value="15">15 minutes</option><option value="60">1 hour</option><option value="240">4 hours</option><option value="D">1 day</option><option value="W">1 week</option></select></div>
+</div>
+<div class="actions"><button class="primary" onclick="loadIndiaChart()">Load chart</button><button onclick="openIndiaChart()">Open full chart ↗</button></div>
+<div id="indiaChartTitle" class="muted" style="margin:10px 0">NSE:NIFTY · 5m</div>
+<div id="indiaChartFrame" style="width:100%;height:520px;overflow:hidden;border:1px solid var(--line);border-radius:10px;background:#0a1728">
+<iframe id="indiaTradingView" title="Indian market chart" src="https://www.tradingview.com/widgetembed/?symbol=NSE%3ANIFTY&interval=5&theme=dark&style=1&locale=en&toolbarbg=081321&hide_top_toolbar=false&allow_symbol_change=true&saveimage=false&hideideas=true&withdateranges=true&details=true&hotlist=false&calendar=false" style="width:100%;height:100%;border:0" allowfullscreen loading="lazy"></iframe>
+</div>
+<div class="note">Gold uses the MCX continuous futures symbol (MCX:GOLD1!). NIFTY 50 uses NSE:NIFTY; Sensex uses BSE:SENSEX. These are chart displays, not Delta Exchange contracts. The existing BTC live feed and BTC-only AI strategies/backtest are unchanged; no BUY/SELL signals or orders are generated for these markets yet.</div>
+</div>
+</section>
 <section class="tab active" id="home">
 <div class="grid">
 <div class="card"><h3>Selected contract</h3><div class="value" id="price">—</div><div class="muted" id="selected">BTCUSD · waiting for feed</div></div>
@@ -163,6 +179,16 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <script>
 let socket=null, products=[], tickerBySymbol={}, current='BTCUSD', candles=[], pendingInstall=null;
 const $=id=>document.getElementById(id);
+function indiaChartUrl(){
+ const symbol=$('indiaSymbol').value,interval=$('indiaInterval').value;
+ return 'https://www.tradingview.com/widgetembed/?symbol='+encodeURIComponent(symbol)+'&interval='+encodeURIComponent(interval)+'&theme=dark&style=1&locale=en&toolbarbg=081321&hide_top_toolbar=false&allow_symbol_change=true&saveimage=false&hideideas=true&withdateranges=true&details=true&hotlist=false&calendar=false';
+}
+function loadIndiaChart(){
+ const symbol=$('indiaSymbol').value,interval=$('indiaInterval').value;
+ $('indiaTradingView').src=indiaChartUrl();
+ $('indiaChartTitle').textContent=symbol+' · '+({1:'1m',5:'5m',15:'15m',60:'1h',240:'4h',D:'1D',W:'1W'}[interval]||interval);
+}
+function openIndiaChart(){window.open(indiaChartUrl(),'_blank','noopener');}
 function switchTab(id){document.querySelectorAll('.tab').forEach(e=>e.classList.toggle('active',e.id===id));document.querySelectorAll('nav button').forEach(e=>e.classList.toggle('active',e.dataset.tab===id))}
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 function n(v){return v==null||v===''?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:4})}
