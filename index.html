@@ -30,7 +30,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="settings">Settings</button><button data-tab="journal">Journal</button></nav>
 <div id="globalSignal" class="card" style="margin:10px 0;padding:12px;border:1px solid var(--line)"><b>LIVE SIGNAL MONITOR</b> · <span class="green">Mayank alerts ON</span> · <span class="green">Smart alerts ON</span><div id="globalSignalText" class="muted">Monitoring starts automatically while this app is open. Phone notifications require browser permission.</div></div>
 
 <section class="tab" id="india">
@@ -197,6 +197,14 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </div>
 </section>
 
+<section class="tab" id="settings">
+<div class="card"><h2>Phone notification settings</h2><div class="muted">Allow this website to send trading alerts to your Android phone. Notifications work only after browser permission is granted.</div>
+<div class="feedrow"><div><b>Browser permission</b><div class="muted" id="notificationPermissionStatus">Checking permission…</div></div><button class="primary" onclick="requestPhoneNotifications()">Allow phone notifications</button></div>
+<div class="row"><div><label><input id="mayankNotifySetting" type="checkbox" checked style="width:auto;margin-right:7px"> Mayank AI signal notifications</label><div class="muted">BUY / SELL breakout alerts</div></div><div><label><input id="smartNotifySetting" type="checkbox" checked style="width:auto;margin-right:7px"> Smart AI Coach notifications</label><div class="muted">Multi-timeframe signal alerts</div></div></div>
+<div class="actions"><button onclick="refreshNotificationSettings()">Refresh permission status</button><button onclick="testPhoneNotification()">Send test notification</button></div>
+<div class="note" id="notificationHelp">On Android Chrome: tap Allow when prompted. If permission was blocked earlier, open Chrome → ⋮ → Settings → Site settings → Notifications → allow delta-trading-coach.onrender.com. Keep the app open for ongoing signal monitoring.</div>
+</div>
+</section>
 <section class="tab" id="risk">
 <div class="card"><h2>Position risk calculator · Your profile</h2>
 <div class="row"><div><label>Account capital (₹)</label><input id="capital" type="number" value="50000"></div><div><label>Risk per trade (%)</label><input id="riskPct" type="number" value="0.5" step="0.1"></div></div>
@@ -491,16 +499,28 @@ async function runMayankAnalysis(){
 function showGlobalSignal(title,body,side){
  const el=$('globalSignalText');if(el){el.innerHTML='<b class="'+(side>0?'green':'red')+'">'+title+'</b> · '+body+' · '+new Date().toLocaleTimeString();}
 }
-async function requestPhoneNotifications(){
- if(!('Notification'in window)){alert('This browser does not support phone notifications. In-app alerts will continue while the app is open.');return}
- let p=Notification.permission;if(p==='default')p=await Notification.requestPermission();
- if(p==='granted'){alert('Phone notifications allowed. Mayank and Smart alerts are already ON. Keep the app open for continuous monitoring.');}
- else{alert('Phone notifications are not allowed. In-app monitoring remains ON while the app is open. You can allow notifications in Android site settings.');}
+function refreshNotificationSettings(){
+ const supported='Notification'in window,p=supported?Notification.permission:'unsupported';
+ const el=$('notificationPermissionStatus');if(el)el.textContent=!supported?'Not supported in this browser':p==='granted'?'Allowed ✓':p==='denied'?'Blocked — change it in Android Chrome site settings':'Not yet allowed';
+ const help=$('notificationHelp');if(help&&p==='denied')help.textContent='Permission is blocked. Android Chrome: ⋮ → Settings → Site settings → Notifications → find delta-trading-coach.onrender.com → Allow. Then return here and refresh.';
+ if($('mayankNotifySetting'))$('mayankNotifySetting').checked=mayankAlerts;
+ if($('smartNotifySetting'))$('smartNotifySetting').checked=smartAlerts;
 }
-function toggleMayankAlerts(){mayankAlerts=true;$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';requestPhoneNotifications();}
-function sendMayankAlert(title,body){if('Notification'in window&&Notification.permission==='granted')new Notification('Mayank AI · '+title,{body,tag:'mayank-ai-'+current});}
-function toggleSmartAlerts(){smartAlerts=true;$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';requestPhoneNotifications();}
-function sendCoachAlert(title,body){if('Notification'in window&&Notification.permission==='granted')new Notification(title,{body,tag:'delta-coach-'+current});}
+async function requestPhoneNotifications(){
+ if(!('Notification'in window)){alert('This browser does not support phone notifications. Open this app in Chrome on Android.');refreshNotificationSettings();return}
+ let p=Notification.permission;if(p==='default')p=await Notification.requestPermission();
+ refreshNotificationSettings();
+ if(p==='granted')alert('Phone notifications are allowed. Keep the app open for ongoing signal monitoring.');
+ else alert('Permission was not granted. If blocked, allow it in Android Chrome → Settings → Site settings → Notifications.');
+}
+function testPhoneNotification(){if(!('Notification'in window)||Notification.permission!=='granted'){alert('First tap Allow phone notifications and grant permission.');return}new Notification('Delta Trading Coach',{body:'Phone notifications are working.'});}
+function toggleMayankAlerts(){mayankAlerts=true;$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';requestPhoneNotifications();refreshNotificationSettings();}
+function sendMayankAlert(title,body){if(mayankAlerts&&'Notification'in window&&Notification.permission==='granted')new Notification('Mayank AI · '+title,{body,tag:'mayank-ai-'+current});}
+function toggleSmartAlerts(){smartAlerts=true;$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';requestPhoneNotifications();refreshNotificationSettings();}
+function sendCoachAlert(title,body){if(smartAlerts&&'Notification'in window&&Notification.permission==='granted')new Notification(title,{body,tag:'delta-coach-'+current});}
+if(localStorage.getItem('mayankNotifySetting')==='off')mayankAlerts=false;
+if(localStorage.getItem('smartNotifySetting')==='off')smartAlerts=false;
+window.addEventListener('DOMContentLoaded',()=>{refreshNotificationSettings();$('mayankNotifySetting')?.addEventListener('change',e=>{mayankAlerts=e.target.checked;localStorage.setItem('mayankNotifySetting',mayankAlerts?'on':'off')});$('smartNotifySetting')?.addEventListener('change',e=>{smartAlerts=e.target.checked;localStorage.setItem('smartNotifySetting',smartAlerts?'on':'off')});});
 
 async function getProducts(){
  try{let r=await fetch('/api/products?contract_types=perpetual_futures,call_options,put_options&states=live&page_size=200'),d=await r.json();if(!r.ok)throw Error(d.detail);products=d.result||[];renderProducts();$('watchlist').innerHTML=products.filter(p=>p.contract_type==='perpetual_futures').slice(0,8).map(p=>`<div class="feedrow"><b>${esc(p.symbol)}</b><button class="small" onclick="selectProduct('${esc(p.symbol)}')">Open</button></div>`).join('')||'No live perpetual contracts returned.'}
