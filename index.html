@@ -93,15 +93,15 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h3>Open interest</h3><div class="value" id="oi">—</div><div class="muted">Contracts (when available)</div></div>
 </div>
 <div class="card"><h2>Live price chart</h2><canvas id="chart"></canvas><div class="muted" id="chartNote">Choose a symbol and timeframe. Chart history loads from Delta; latest candles stream live.</div>
-<div class="row"><div><label>Timeframe</label><select id="resolution"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select></div><div><label>Contract symbol</label><input id="symbol" value="BTCUSD" autocapitalize="characters"></div></div>
+<div class="row"><div><label>Timeframe</label><select id="resolution"><option>1m</option><option>3m</option><option selected>5m</option><option>15m</option><option>30m</option><option>1h</option><option>4h</option><option>1d</option></select></div><div><label>Delta perpetual contract</label><select id="symbol" onchange="changeSymbol()"><option value="BTCUSD" selected>BTCUSD · Bitcoin</option><option value="XAUTUSD">XAUTUSD · Tether Gold</option></select></div></div>
 <div class="actions"><button class="primary" onclick="changeSymbol()">Load / Subscribe</button><button onclick="loadCandles()">Refresh candles</button></div></div>
 <div class="card"><h2>Live market context</h2><div id="signal" class="muted">Waiting for candle data.</div></div>
 <div class="card"><h2>Quick watchlist</h2><div id="watchlist" class="muted">Loading popular contracts…</div></div>
 </section>
 
 <section class="tab" id="coach">
-<div class="card"><h2>AI trade decision engine · BTCUSD coach</h2>
-<div class="muted">The Trade Room-inspired 9/15 EMA pullback strategy adapted for BTC. Rule-based analysis only; no machine-learning prediction or order placement.</div>
+<div class="card"><h2>AI trade decision engine · selected Delta contract</h2>
+<div class="muted">The Trade Room-inspired 9/15 EMA pullback strategy for BTCUSD and XAUTUSD. Rule-based analysis only; no machine-learning prediction or order placement.</div>
 <div class="actions"><button class="primary" onclick="runMultiTimeframe()">Analyze 9/15 EMA setup · 5m / 15m / 1h / 4h / 1D</button><button onclick="toggleSmartAlerts()" id="alertToggle">Smart alerts ON · Enable phone notifications</button></div>
 <div id="coachStatus" class="muted" style="margin-top:8px">Run multi-timeframe analysis to build a trade plan.</div>
 <div class="grid" style="margin-top:10px">
@@ -121,9 +121,9 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </section>
 <section class="tab" id="mayank">
 <div class="card">
-<h2>Mayank AI Strategy · The Trade Room-inspired</h2>
-<div class="muted">Separate 5-minute BTC scalping engine based on the publicly documented 9 EMA + 15 EMA method. This module does not change the existing AI Coach.</div>
-<div class="actions"><button class="primary" onclick="runMayankAnalysis()">Analyze Mayank setup · BTC / selected contract</button><button onclick="toggleMayankAlerts()" id="mayankAlertToggle">Mayank alerts ON · Enable phone notifications</button></div>
+<h2>Mayank AI Strategy · BTCUSD + XAUTUSD</h2>
+<div class="muted">Separate 5-minute scalping engine for the selected Delta perpetual: BTCUSD or XAUTUSD. Uses the publicly documented 9 EMA + 15 EMA method. This module does not change the existing AI Coach.</div>
+<div class="actions"><button class="primary" onclick="runMayankAnalysis()">Analyze Mayank setup · selected BTC / Gold contract</button><button onclick="toggleMayankAlerts()" id="mayankAlertToggle">Mayank alerts ON · Enable phone notifications</button></div>
 <div id="mayankStatus" class="muted" style="margin-top:8px">Waiting for analysis. Uses completed 5-minute candles and public Delta data.</div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Mayank signal</h3><div class="value amber" id="mayankDecision">WAIT</div><div class="muted" id="mayankSignalType">No confirmed setup</div></div>
@@ -131,12 +131,12 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h3>Entry trigger</h3><div class="value" id="mayankEntry">—</div></div>
 <div class="card"><h3>Stop-loss</h3><div class="value" id="mayankStop">—</div></div>
 <div class="card"><h3>Target · 1:2 RR</h3><div class="value" id="mayankTarget">—</div></div>
-<div class="card"><h3>Risk per BTC</h3><div class="value" id="mayankRisk">—</div></div>
+<div class="card"><h3>Risk per contract unit</h3><div class="value" id="mayankRisk">—</div></div>
 </div>
 <div class="card"><h2>Mayank indicator · 9 EMA / 15 EMA</h2><div id="mayankIndicator" class="muted">No indicator values yet.</div></div>
 <div class="card"><h2>Buy / sell conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate the rules.</div></div>
 <div class="card"><h2>Signal explanation</h2><div id="mayankReason" class="muted">No signal generated.</div></div>
-<div class="note">Rule interpretation: 5m chart; 9 EMA above/below 15 EMA; clear directional slope (the original video's visual 30° rule is approximated with an ATR-normalised slope filter because chart angle changes with zoom and scale); avoid flat/sideways EMAs; confirm with pin bar, marubozu/full-body or strong-body candle; signal-candle high/low is the breakout trigger; stop beyond the signal candle; initial target 2R. A signal is only a research alert. Test on BTC with fees, slippage and funding before relying on it. No orders are placed.</div>
+<div class="note">Rule interpretation for BTCUSD and XAUTUSD: 5m chart; 9 EMA above/below 15 EMA; clear directional slope (the original video's visual 30° rule is approximated with an ATR-normalised slope filter because chart angle changes with zoom and scale); avoid flat/sideways EMAs; confirm with pin bar, marubozu/full-body or strong-body candle; signal-candle high/low is the breakout trigger; stop beyond the signal candle; initial target 2R. A signal is only a research alert. Test separately on BTC and XAUTUSD with fees, slippage and funding before relying on it. No orders are placed.</div>
 </div>
 </section>
 <section class="tab" id="watch">
@@ -200,11 +200,11 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <section class="tab" id="risk">
 <div class="card"><h2>Position risk calculator · Your profile</h2>
 <div class="row"><div><label>Account capital (₹)</label><input id="capital" type="number" value="50000"></div><div><label>Risk per trade (%)</label><input id="riskPct" type="number" value="0.5" step="0.1"></div></div>
-<div class="row"><div><label>Preferred leverage (maximum)</label><select id="leverage"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option><option value="20" selected>20x</option></select></div><div><label>Trading style</label><input id="tradingStyle" value="Scalping + Intraday + Swing" readonly></div></div>
+<div class="row"><div><label>Preferred leverage (app cap: 100x)</label><select id="leverage"><option value="1">1x</option><option value="2">2x</option><option value="5">5x</option><option value="10">10x</option><option value="20" selected>20x</option><option value="50">50x</option><option value="75">75x</option><option value="100">100x</option></select><div class="muted" id="contractLeverageNote">BTCUSD: Delta maximum 200x; app setting capped at 100x.</div></div><div><label>Trading style</label><input id="tradingStyle" value="Scalping + Intraday + Swing" readonly></div></div>
 <div class="row"><div><label>Entry price</label><input id="entry" type="number" step="any"></div><div><label>Stop price</label><input id="stop" type="number" step="any"></div></div>
 <div class="row"><div><label>Contract multiplier / unit value</label><input id="multiplier" type="number" value="1" step="any"></div><div><label>Estimated costs + slippage (₹)</label><input id="costs" type="number" value="0" step="any"></div></div>
 <button class="primary" onclick="calcRisk()">Calculate max size</button><div id="riskResult" class="muted" style="margin-top:12px">Enter entry and stop to calculate.</div>
-<div class="note"><b>Risk guardrails:</b> ₹250 maximum planned risk per trade (0.5%); ₹750 daily stop (1.5%); stop after 2 consecutive losses; minimum planned reward:risk 1:2. 20x is a leverage ceiling, not a target. The calculator estimates margin only; it does not model Delta's maintenance margin, liquidation, funding, gaps or partial fills. Confirm the exact contract multiplier, fees and liquidation price before trading.</div></div>
+<div class="note"><b>Risk guardrails:</b> ₹250 maximum planned risk per trade (0.5%); ₹750 daily stop (1.5%); stop after 2 consecutive losses; minimum planned reward:risk 1:2. 100x is an app setting ceiling, not a target. XAUTUSD is listed at a 100x maximum; BTCUSD contract maximum is higher. High leverage greatly increases liquidation risk. The calculator is an estimate only. The calculator estimates margin only; it does not model Delta's maintenance margin, liquidation, funding, gaps or partial fills. Confirm the exact contract multiplier, fees and liquidation price before trading.</div></div>
 </section>
 
 <section class="tab" id="journal">
@@ -340,7 +340,7 @@ async function loadCandles(){
  drawChart();analyze();
  }catch(e){$('chartNote').textContent='Candle history unavailable: '+e.message+'. Live ticker can still work.'}
 }
-function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…';loadYearAnalysis();if($('coach').classList.contains('active'))runMultiTimeframe()}
+function changeSymbol(){current=$('symbol').value.trim().toUpperCase();candles=[];drawChart();sendSubscribe(current,$('resolution').value);loadCandles();$('selected').textContent=current+' · subscribing…';$('contractLeverageNote').textContent=current==='XAUTUSD'?'XAUTUSD: Delta maximum 100x. App setting capped at 100x.':'BTCUSD: Delta maximum 200x; app setting capped at 100x.';loadYearAnalysis();runMultiTimeframe();runMayankAnalysis();}
 $('resolution').onchange=()=>{candles=[];sendSubscribe(current,$('resolution').value);loadCandles()};
 function drawChart(){
  const c=$('chart'),ctx=c.getContext('2d'),w=c.clientWidth||320,h=250,dpr=devicePixelRatio||1;c.width=w*dpr;c.height=h*dpr;ctx.scale(dpr,dpr);ctx.clearRect(0,0,w,h);
