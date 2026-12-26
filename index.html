@@ -305,17 +305,17 @@ function switchTab(id){document.querySelectorAll('.tab').forEach(e=>e.classList.
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dataset.tab));
 function n(v){return v==null||v===''?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:4})}
 function money(v){return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2})}
-function setStatus(ok,msg){$('connection').className='pill '+(ok?'ok':'');$('connection').textContent=ok?'● Live feed connected':'● '+(msg||'Feed disconnected')}
+function setStatus(ok,msg){$('connection').className='pill '+(ok?'ok':'');$('connection').textContent='● '+(msg||(ok?'Live feed connected':'Feed disconnected'))}
 function sendSubscribe(symbol,res){if(socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'subscribe',payload:{channels:[{name:'ticker',symbols:[symbol]},{name:'candlestick_'+res,symbols:[symbol]}]}}));}}
-let reconnectTimer=null, lastWsMessage=0;
+let reconnectTimer=null, lastWsMessage=0, lastWsTicker=0;
 function connect(){
  if(socket && (socket.readyState===WebSocket.OPEN || socket.readyState===WebSocket.CONNECTING)) return;
  try {
-  socket=new WebSocket('wss://public-socket.india.delta.exchange');
-  socket.onopen=()=>{lastWsMessage=Date.now();socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value);setStatus(true,'WebSocket connected · waiting for feed')};
+  socket=new WebSocket('wss://socket.india.delta.exchange');
+  socket.onopen=()=>{lastWsMessage=Date.now();socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value);setStatus(false,'WebSocket connected · waiting for ticker; REST backup active')};
   socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}
    lastWsMessage=Date.now();
-   if(d.type==='ticker'){(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d);if(d.sy===current||(d.d||[]).some(t=>(t.s||d.sy)===current))scheduleAutoAnalysis()}
+   if(d.type==='ticker'||d.type==='v2/ticker'){lastWsTicker=Date.now();setStatus(true,'Live WebSocket · ticker updating');(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d);if(d.sy===current||(d.d||[]).some(t=>(t.s||d.sy)===current))scheduleAutoAnalysis()}
    if(d.type?.startsWith('candlestick_')&&d.sy===current){updateCandle(d);setStatus(true,'Live WebSocket')}
    if(d.type==='subscriptions'){const failed=(d.channels||[]).filter(x=>x.error);if(failed.length)setStatus(false,'Subscription error: '+failed.map(x=>x.error).join('; '))}
    if(d.type==='heartbeat')setStatus(true,'Live WebSocket');
@@ -333,7 +333,7 @@ async function pollTicker(){
   const t=rows.find(x=>(x?.symbol||x?.s||x?.sy)===current)||rows.find(x=>x&&typeof x==='object');
   if(!t)throw Error('Ticker API returned no usable ticker data');
   renderTicker(t);
-  if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup · updated '+new Date().toLocaleTimeString());
+  if(!socket||socket.readyState!==WebSocket.OPEN||Date.now()-lastWsTicker>12000)setStatus(true,'Live REST backup · updated '+new Date().toLocaleTimeString());
   scheduleAutoAnalysis();
  }catch(e){
   if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message);
@@ -342,7 +342,7 @@ async function pollTicker(){
 }
 function renderTicker(raw){
  const t=raw?.d?.[0]||raw||{};
- const price=t.last_price??t.close??t.ohlc?.[3]??t.m??t.mark_price??t.markPrice;
+ const price=t.last_price??t.close??t.ohlc?.[3]??t.m??t.mark_price??t.markPrice??t.last_traded_price;
  $('price').textContent=price!=null?n(price):'—';$('selected').textContent=current+' · live ticker';
  const coachPrice=$('coachLivePrice'),coachSymbol=$('coachLiveSymbol'),coachUpdated=$('coachLiveUpdated');
  if(coachPrice&&price!=null&&Number.isFinite(Number(price))){coachPrice.textContent=n(price);coachSymbol.textContent=current;coachUpdated.textContent='Last updated '+new Date().toLocaleTimeString()+' · Delta Exchange live ticker';}
