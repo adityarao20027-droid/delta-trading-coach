@@ -317,7 +317,7 @@ function connect(){
    lastWsMessage=Date.now();
    if(d.type==='ticker'){
     lastWsTicker=Date.now();
-    (d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(!sym)return;const normalized={...(tickerBySymbol[sym]||{}),symbol:sym,mark_price:t.m,change_24h:t.m24hc,oi:t.oi?.[0]??t.oi,greeks:t.g,qiv:t.qiv};tickerBySymbol[sym]=normalized;if(sym===current)renderTicker(normalized)});
+    (d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(!sym)return;const normalized={...(tickerBySymbol[sym]||{}),symbol:sym,mark_price:t.m,change_24h:t.m24hc,oi:t.oi?.[0]??t.oi,g:t.g,qiv:t.qiv};tickerBySymbol[sym]=normalized;if(sym===current)renderTicker(normalized)});
     if(d.sy===current||(d.d||[]).some(t=>t.s===current))setStatus(true,'Live WebSocket · ticker updating');
    }
    if(d.type==='trades'&&d.sy){const prior=tickerBySymbol[d.sy]||{};const normalized={...prior,symbol:d.sy,last_price:d.p};tickerBySymbol[d.sy]=normalized;if(d.sy===current){lastWsTicker=Date.now();renderTicker(normalized);setStatus(true,'Live WebSocket · last trade updating');scheduleAutoAnalysis()}}
