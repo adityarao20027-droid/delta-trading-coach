@@ -36,6 +36,12 @@ async def manifest():
 async def sw():
     return FileResponse(ROOT / "sw.js", media_type="application/javascript")
 
+@app.get("/healthz")
+async def healthz():
+    # Liveness endpoint: deliberately independent of Delta Exchange so Render can
+    # verify the web process even when an upstream market-data provider is down.
+    return {"status": "ok", "service": "delta-trading-coach", "timestamp": datetime.now(timezone.utc).isoformat()}
+
 @app.get("/api/products")
 async def products(contract_types: str = "perpetual_futures,call_options,put_options", states: str = "live", page_size: int = 100):
     try:
