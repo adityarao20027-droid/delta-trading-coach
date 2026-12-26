@@ -306,19 +306,23 @@ document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>switchTab(b.dat
 function n(v){return v==null||v===''?'—':Number(v).toLocaleString('en-IN',{maximumFractionDigits:4})}
 function money(v){return '₹'+Number(v).toLocaleString('en-IN',{maximumFractionDigits:2})}
 function setStatus(ok,msg){$('connection').className='pill '+(ok?'ok':'');$('connection').textContent='● '+(msg||(ok?'Live feed connected':'Feed disconnected'))}
-function sendSubscribe(symbol,res){if(socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'subscribe',payload:{channels:[{name:'ticker',symbols:[symbol]},{name:'candlestick_'+res,symbols:[symbol]}]}}));}}
+function sendSubscribe(symbol,res){if(socket?.readyState===WebSocket.OPEN){socket.send(JSON.stringify({type:'subscribe',payload:{channels:[{name:'ticker',symbols:[symbol]},{name:'trades',symbols:[symbol]},{name:'candlesticks_'+res,symbols:[symbol]}]}}));}}
 let reconnectTimer=null, lastWsMessage=0, lastWsTicker=0;
 function connect(){
  if(socket && (socket.readyState===WebSocket.OPEN || socket.readyState===WebSocket.CONNECTING)) return;
  try {
-  socket=new WebSocket('wss://socket.india.delta.exchange');
-  socket.onopen=()=>{lastWsMessage=Date.now();socket.send(JSON.stringify({type:'enable_heartbeat'}));sendSubscribe(current,$('resolution').value);setStatus(false,'WebSocket connected · waiting for ticker; REST backup active')};
+  socket=new WebSocket('wss://public-socket.india.delta.exchange');
+  socket.onopen=()=>{lastWsMessage=Date.now();sendSubscribe(current,$('resolution').value);setStatus(false,'Public WebSocket connected · waiting for market data; REST backup active')};
   socket.onmessage=e=>{let d;try{d=JSON.parse(e.data)}catch{return}
    lastWsMessage=Date.now();
-   if(d.type==='ticker'||d.type==='v2/ticker'){lastWsTicker=Date.now();setStatus(true,'Live WebSocket · ticker updating');(d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(sym){tickerBySymbol[sym]=t;if(sym===current)renderTicker(t)}});if(d.sy===current && !(d.d||[]).length)renderTicker(d);if(d.sy===current||(d.d||[]).some(t=>(t.s||d.sy)===current))scheduleAutoAnalysis()}
-   if(d.type?.startsWith('candlestick_')&&d.sy===current){updateCandle(d);setStatus(true,'Live WebSocket')}
-   if(d.type==='subscriptions'){const failed=(d.channels||[]).filter(x=>x.error);if(failed.length)setStatus(false,'Subscription error: '+failed.map(x=>x.error).join('; '))}
-   if(d.type==='heartbeat')setStatus(true,'Live WebSocket');
+   if(d.type==='ticker'){
+    lastWsTicker=Date.now();
+    (d.d||[]).forEach(t=>{const sym=t.s||d.sy;if(!sym)return;const normalized={...(tickerBySymbol[sym]||{}),symbol:sym,mark_price:t.m,change_24h:t.m24hc,oi:t.oi?.[0]??t.oi,greeks:t.g,qiv:t.qiv};tickerBySymbol[sym]=normalized;if(sym===current)renderTicker(normalized)});
+    if(d.sy===current||(d.d||[]).some(t=>t.s===current))setStatus(true,'Live WebSocket · ticker updating');
+   }
+   if(d.type==='trades'&&d.sy){const prior=tickerBySymbol[d.sy]||{};const normalized={...prior,symbol:d.sy,last_price:d.p};tickerBySymbol[d.sy]=normalized;if(d.sy===current){lastWsTicker=Date.now();renderTicker(normalized);setStatus(true,'Live WebSocket · last trade updating');scheduleAutoAnalysis()}}
+   if(d.type?.startsWith('candlesticks_')&&d.sy===current){updateCandle(d);setStatus(true,'Live WebSocket · candles updating')}
+   if(d.type==='subscriptions'){const failed=(d.channels||[]).filter(x=>x.error);if(failed.length)setStatus(false,'Subscription error: '+failed.map(x=>x.error).join('; '));}
   };
   socket.onclose=()=>{setStatus(false,'WebSocket reconnecting · REST backup active');if(reconnectTimer)clearTimeout(reconnectTimer);reconnectTimer=setTimeout(connect,5000)};
   socket.onerror=()=>setStatus(false,'WebSocket error · REST backup active');
