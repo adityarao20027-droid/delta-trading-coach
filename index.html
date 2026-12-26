@@ -328,10 +328,17 @@ async function pollTicker(){
  try{
   const r=await fetch('/api/tickers?symbol='+encodeURIComponent(current),{cache:'no-store'});
   const d=await r.json();if(!r.ok)throw Error(d.detail||'Ticker request failed');
-  const rows=Array.isArray(d.result)?d.result:(Array.isArray(d)?d:[d.result||d]);
-  const t=rows.find(x=>(x.symbol||x.s||x.sy)===current)||rows[0];
-  if(t){renderTicker(t);if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup');scheduleAutoAnalysis()}
- }catch(e){if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message)}
+  const result=d?.result??d?.data??d;
+  const rows=Array.isArray(result)?result:[(result?.ticker??result)];
+  const t=rows.find(x=>(x?.symbol||x?.s||x?.sy)===current)||rows.find(x=>x&&typeof x==='object');
+  if(!t)throw Error('Ticker API returned no usable ticker data');
+  renderTicker(t);
+  if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(true,'Live REST backup · updated '+new Date().toLocaleTimeString());
+  scheduleAutoAnalysis();
+ }catch(e){
+  if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message);
+  const coachUpdated=$('coachLiveUpdated');if(coachUpdated)coachUpdated.textContent='Feed error: '+e.message;
+ }
 }
 function renderTicker(raw){
  const t=raw?.d?.[0]||raw||{};
