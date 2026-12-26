@@ -115,7 +115,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 </div>
 <div class="muted" id="coachReason">No setup evaluated yet.</div>
 </div>
-<div class="card"><h2>9/15 EMA multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
+<div class="card"><h2>Market structure & Smart Money Concepts · AI Coach only</h2><div id="coachStructure" class="muted">Run analysis to detect confirmed swings, BOS/CHoCH, liquidity sweeps, fakeouts, FVG and order-block candidates.</div><div class="muted">Pivots are confirmed only after three candles on the right. FVG and order blocks are candle-derived candidates, not verified institutional orders.</div></div><div class="card"><h2>9/15 EMA multi-timeframe alignment</h2><div id="mtfTable" class="muted">No timeframe analysis loaded.</div></div>
 <div class="card"><h2>EMA pullback & candle confirmation</h2><div id="liquidityRead" class="muted">Waiting for 5m and 15m candle data.</div></div>
 <div class="card"><h2>Setup conditions</h2><div id="coachChecklist" class="muted">Run analysis to see which conditions are met.</div></div>
 <div class="card"><h2>Liquidity map · AI Coach</h2><div id="coachLiquidity" class="muted">Waiting for multi-timeframe candle data.</div></div>
@@ -504,11 +504,54 @@ function emaTrend(rows,fastLen=9,slowLen=15){
  const bias=fast>slow&&last.close>fast&&slope>0&&separated?'Bullish':fast<slow&&last.close<fast&&slope<0&&separated?'Bearish':'Neutral';
  return {bias,fast,slow,atr,slope,last:last.close,separated};
 }
+// AI Coach-only market structure / SMC layer. Uses confirmed pivots (3 bars on each side).
+function coachStructure(rows){
+ if(!rows||rows.length<30)return {bias:'Insufficient data',event:'Not enough candles',fakeout:false,sweep:'—',fvg:'—',ob:'—',zone:'—',premium:'—',detail:'Need at least 30 candles for confirmed swing structure.'};
+ const a=rows.slice(0,-1),pivH=[],pivL=[],L=3,R=3;
+ for(let i=L;i<a.length-R;i++){
+  const c=a[i];let hi=true,lo=true;
+  for(let j=i-L;j<=i+R;j++){if(j===i)continue;if(a[j].high>=c.high)hi=false;if(a[j].low<=c.low)lo=false;}
+  if(hi)pivH.push({i,price:c.high,time:c.time});
+  if(lo)pivL.push({i,price:c.low,time:c.time});
+ }
+ const hs=pivH.slice(-3),ls=pivL.slice(-3),h=hs.at(-1),ph=hs.at(-2),l=ls.at(-1),pl=ls.at(-2),last=a.at(-1);
+ if(!h||!ph||!l||!pl)return {bias:'Neutral',event:'Waiting for confirmed swing highs/lows',fakeout:false,sweep:'None confirmed',fvg:'—',ob:'—',zone:'—',premium:'—',detail:'Swing pivots need three candles on the right to confirm.'};
+ const hh=h.price>ph.price,lh=h.price<ph.price,hl=l.price>pl.price,ll=l.price<pl.price;
+ let bias=hh&&hl?'Bullish':lh&&ll?'Bearish':'Neutral';
+ let event='No confirmed structural break';
+ if(last.close>h.price)event=bias==='Bearish'?'Bullish CHoCH':'Bullish BOS',bias='Bullish';
+ else if(last.close<l.price)event=bias==='Bullish'?'Bearish CHoCH':'Bearish BOS',bias='Bearish';
+ const recent=a.slice(-6);
+ const bearFake=recent.some(c=>c.high>h.price&&c.close<h.price);
+ const bullFake=recent.some(c=>c.low<l.price&&c.close>l.price);
+ const fakeout=bearFake||bullFake;
+ const sweep=bearFake?'Buy-side liquidity sweep / rejection':bullFake?'Sell-side liquidity sweep / reclaim':'No recent confirmed sweep';
+ let fvg='None in recent candles';
+ for(let i=a.length-1;i>=2&&i>=a.length-30;i--){if(a[i].low>a[i-2].high){fvg='Bullish FVG '+a[i-2].high.toFixed(2)+'–'+a[i].low.toFixed(2);break;}if(a[i].high<a[i-2].low){fvg='Bearish FVG '+a[i].high.toFixed(2)+'–'+a[i-2].low.toFixed(2);break;}}
+ let ob='No recent candidate';
+ for(let i=a.length-2;i>=Math.max(1,a.length-20);i--){const c=a[i],nxt=a[i+1];if(nxt.close>c.high&&c.close<c.open){ob='Bullish OB candidate '+c.low.toFixed(2)+'–'+c.high.toFixed(2);break;}if(nxt.close<c.low&&c.close>c.open){ob='Bearish OB candidate '+c.low.toFixed(2)+'–'+c.high.toFixed(2);break;}}
+ const rangeHigh=h.price,rangeLow=l.price,mid=(rangeHigh+rangeLow)/2;
+ const premium=last.close>mid?'Premium':last.close<mid?'Discount':'Equilibrium';
+ const sequence=hh&&hl?'HH + HL':lh&&ll?'LH + LL':'Mixed / range';
+ return {bias,event,fakeout,sweep,fvg,ob,zone:rangeLow.toFixed(2)+'–'+rangeHigh.toFixed(2),premium,detail:sequence+' · confirmed swing H '+h.price.toFixed(2)+' / L '+l.price.toFixed(2),mid};
+}
+function coachStructureRow(label,value){return '<div class="feedrow"><span>'+label+'</span><b>'+value+'</b></div>';}
 function renderCoach(){
  const f=coachData,keys=['5m','15m','1h','4h','1D'],trend={};
  keys.forEach(k=>trend[k]=emaTrend(f[k]||[],9,15));
  $('mtfTable').innerHTML='<div class="tablewrap"><table><thead><tr><th>Timeframe</th><th>9/15 EMA trend</th><th>Last close</th><th>EMA 9 / 15</th></tr></thead><tbody>'+keys.map(k=>{const x=trend[k];return '<tr><td>'+k+'</td><td class="'+(x.bias==='Bullish'?'green':x.bias==='Bearish'?'red':'amber')+'">'+x.bias+'</td><td>'+n(x.last)+'</td><td>'+n(x.fast)+' / '+n(x.slow)+'</td></tr>'}).join('')+'</tbody></table></div>';
  const rows=f['5m']||[],last=rows.at(-1),prev=rows.at(-2),t5=trend['5m'],t15=trend['15m'],t1h=trend['1h'],t4h=trend['4h'],t1d=trend['1D'];
+ const structureKeys=['5m','15m','1h','4h','1D'],structure={};
+ structureKeys.forEach(k=>structure[k]=coachStructure(f[k]||[]));
+ const s5=structure['5m'],s15=structure['15m'],s1h=structure['1h'],s4h=structure['4h'];
+ const bullStruct=s5.bias==='Bullish'&&(s15.bias==='Bullish'||s1h.bias==='Bullish')&&s15.event!=='Bearish CHoCH'&&!s5.fakeout;
+ const bearStruct=s5.bias==='Bearish'&&(s15.bias==='Bearish'||s1h.bias==='Bearish')&&s15.event!=='Bullish CHoCH'&&!s5.fakeout;
+ const structureReady=s5.bias!=='Insufficient data'&&s15.bias!=='Insufficient data'&&s1h.bias!=='Insufficient data';
+ $('coachStructure').innerHTML=structureKeys.map(k=>{const x=structure[k];return '<div class="feedrow"><span><b>'+k+'</b> · '+x.bias+' · '+x.event+'</span><b class="'+(x.bias==='Bullish'?'green':x.bias==='Bearish'?'red':'amber')+'">'+x.detail+'</b></div>';}).join('')+
+ '<div class="feedrow"><span>5m liquidity sweep / fakeout</span><b class="'+(s5.fakeout?'red':'muted')+'">'+s5.sweep+(s5.fakeout?' · FAKEOUT FILTER ON':'')+'</b></div>'+
+ '<div class="feedrow"><span>5m dealing range</span><b>'+s5.zone+' · '+s5.premium+'</b></div>'+
+ '<div class="feedrow"><span>Recent fair value gap</span><b>'+s5.fvg+'</b></div><div class="feedrow"><span>Order-block candidate</span><b>'+s5.ob+'</b></div>';
+
  const bullHTF=[t1h,t4h,t1d].filter(x=>x.bias==='Bullish').length>=2&&t1d.bias!=='Bearish';
  const bearHTF=[t1h,t4h,t1d].filter(x=>x.bias==='Bearish').length>=2&&t1d.bias!=='Bullish';
  const bullLTF=t5.bias==='Bullish'&&t15.bias==='Bullish',bearLTF=t5.bias==='Bearish'&&t15.bias==='Bearish';
@@ -526,17 +569,17 @@ function renderCoach(){
  const stop=side===1?last.low-(atr*.1):side===-1?last.high+(atr*.1):null;
  const risk=side?Math.abs(entry-stop):null,t1=side?entry+side*risk*2:null,t2=side?entry+side*risk*3:null;
  $('coachDecision').textContent=decision;$('coachDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
- $('coachScore').textContent=(side===1?bullChecks:side===-1?bearChecks:Math.max(bullChecks,bearChecks))+'/5';
+ $('coachScore').textContent=(side===1?bullChecks:side===-1?bearChecks:Math.max(bullChecks,bearChecks))+'/6';
  $('coachEntry').textContent=entry?n(entry):'—';$('coachStop').textContent=stop?n(stop):'—';$('coachTarget1').textContent=t1?n(t1):'—';$('coachTarget2').textContent=t2?n(t2):'—';
- const labels=['Higher-timeframe 1h/4h/1D trend alignment (at least 2 agree)','5m and 15m 9/15 EMA trend alignment','5m pullback touches the 9/15 EMA zone','Confirmation candle: pin bar, strong body or engulfing','5m candle closes back in trend direction beyond EMA zone'];
- const checks=side===1?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:side===-1?[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]:(bullChecks>=bearChecks?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]);
+ const labels=['Higher-timeframe 1h/4h/1D trend alignment (at least 2 agree)','5m and 15m 9/15 EMA trend alignment','5m pullback touches the 9/15 EMA zone','Confirmation candle: pin bar, strong body or engulfing','5m candle closes back in trend direction beyond EMA zone','Market structure agrees: BOS/CHoCH + swing trend; no recent fakeout'];
+ const checks=side===1?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim,bullStruct&&structureReady]:side===-1?[bearHTF,bearLTF,touchedBand,bearCandle,bearReject,bearStruct&&structureReady]:(bullChecks>=bearChecks?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim,bullStruct&&structureReady]:[bearHTF,bearLTF,touchedBand,bearCandle,bearReject,bearStruct&&structureReady]);
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
- const reason=side===1?'Bullish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bullish candle all passed.':side===-1?'Bearish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bearish candle all passed.':'WAIT: no complete 9/15 EMA pullback-and-confirmation setup. Avoid flat/overlapping EMAs and mixed higher timeframes.';
+ const reason=side===1?'Bullish EMA alignment, higher-timeframe confirmation, pullback, candle and market-structure filters passed.':side===-1?'Bearish EMA alignment, higher-timeframe confirmation, pullback, candle and market-structure filters passed.':'WAIT: EMA setup and market structure must agree. A recent fakeout, opposing CHoCH, missing confirmed pivots or mixed structure blocks the signal.';
  $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
  if(side)recordAiSignal('AI Coach',current,side,entry,stop,t1,last?.time,false);
  $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
  renderLiquidity('coachLiquidity',rows,f['1D']||[]);
- $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
+ $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · EMA + market structure / SMC filters · no win probability implied';
  if(side&&smartAlerts){const fingerprint=current+'|'+decision+'|'+Math.round(entry*100)/100;if(fingerprint!==coachLastSignal){coachLastSignal=fingerprint;const msg='9/15 EMA setup · Entry '+n(entry)+' · Stop '+n(stop)+' · T1 '+n(t1);showGlobalSignal(decision,current+' · '+msg,side);sendCoachAlert(decision+' '+current,msg);}}
  if(!side)coachLastSignal='';
 }
