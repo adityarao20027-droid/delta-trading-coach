@@ -560,10 +560,10 @@ function renderCoach(){
  const bullCandle=candlePattern(rows,1),bearCandle=candlePattern(rows,-1);
  const bullReclaim=!!last&&!!prev&&last.close>last.open&&last.close>bandHigh&&touchedBand;
  const bearReject=!!last&&!!prev&&last.close<last.open&&last.close<bandLow&&touchedBand;
- const bullSetup=bullHTF&&bullLTF&&touchedBand&&bullCandle&&bullReclaim;
- const bearSetup=bearHTF&&bearLTF&&touchedBand&&bearCandle&&bearReject;
- const bullChecks=[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim].filter(Boolean).length;
- const bearChecks=[bearHTF,bearLTF,touchedBand,bearCandle,bearReject].filter(Boolean).length;
+ const bullSetup=bullHTF&&bullLTF&&touchedBand&&bullCandle&&bullReclaim&&structureReady&&bullStruct;
+ const bearSetup=bearHTF&&bearLTF&&touchedBand&&bearCandle&&bearReject&&structureReady&&bearStruct;
+ const bullChecks=[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim,bullStruct&&structureReady].filter(Boolean).length;
+ const bearChecks=[bearHTF,bearLTF,touchedBand,bearCandle,bearReject,bearStruct&&structureReady].filter(Boolean).length;
  let side=bullSetup?1:bearSetup?-1:0,decision=side===1?'BUY SETUP':side===-1?'SELL SETUP':'WAIT';
  const entry=last?.close;
  const stop=side===1?last.low-(atr*.1):side===-1?last.high+(atr*.1):null;
