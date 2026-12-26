@@ -754,7 +754,10 @@ if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serv
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
 window.addEventListener('error',e=>{const el=$('connection');if(el){el.className='pill';el.textContent='App error: '+(e.message||'JavaScript startup failed');}});
 /* Start price polling before optional dashboard modules so one UI error cannot leave the feed stuck. */
-connect();pollTicker();setInterval(pollTicker,5000);\nwindow.addEventListener('online',()=>{setStatus(false,'Network restored · reconnecting live feed');connect();pollTicker()});\ndocument.addEventListener('visibilitychange',()=>{if(!document.hidden){connect();pollTicker()}});\nsetTimeout(()=>{if(!lastRestSuccess)setStatus(false,'Dashboard ready · live data is still unavailable; automatic retries active')},15000);
+connect();pollTicker();setInterval(pollTicker,5000);
+window.addEventListener('online',()=>{setStatus(false,'Network restored · reconnecting live feed');connect();pollTicker()});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden){connect();pollTicker()}});
+setTimeout(()=>{if(!lastRestSuccess)setStatus(false,'Dashboard ready · live data is still unavailable; automatic retries active')},15000);
 try{renderJournal();}catch(e){console.error('Journal init failed',e)}
 try{renderAiTradeReport();}catch(e){console.error('AI trade report init failed',e)}
 try{getProducts();}catch(e){console.error('Products init failed',e)}
