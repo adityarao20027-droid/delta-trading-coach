@@ -124,9 +124,9 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <section class="tab" id="mayank">
 <div class="card">
 <h2>Mayank AI Strategy · BTCUSD + XAUTUSD</h2>
-<div class="muted">Separate 5-minute scalping engine for the selected Delta perpetual: BTCUSD or XAUTUSD. Uses the publicly documented 9 EMA + 15 EMA method. This module does not change the existing AI Coach.</div>
+<div class="muted">Mayank-style engine for BTCUSD or XAUTUSD: completed 4H + 1H structure, 5m execution, key levels, EMA 9/15, candle-close and breakout/fakeout checks. This module does not change AI Coach.</div>
 <div class="actions"><button class="primary" onclick="runMayankAnalysis()">Analyze Mayank setup · selected BTC / Gold contract</button><button onclick="toggleMayankAlerts()" id="mayankAlertToggle">Mayank alerts ON · Enable phone notifications</button></div>
-<div id="mayankStatus" class="muted" style="margin-top:8px">Waiting for analysis. Uses completed 5-minute candles and public Delta data.</div>
+<div id="mayankStatus" class="muted" style="margin-top:8px">Waiting for analysis. Uses completed 4H, 1H and 5m candles plus public Delta data.</div>
 <div class="grid" style="margin-top:10px">
 <div class="card"><h3>Mayank signal</h3><div class="value amber" id="mayankDecision">WAIT</div><div class="muted" id="mayankSignalType">No confirmed setup</div></div>
 <div class="card"><h3>Confluence score</h3><div class="value" id="mayankScore">— / 5</div><div class="muted" id="mayankScoreLabel">Waiting for live analysis</div></div>
@@ -140,6 +140,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h2>Buy / sell setup conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate BUY and SELL conditions separately.</div></div>
 <div class="card"><h2>Liquidity map · Mayank AI</h2><div id="mayankLiquidity" class="muted">Waiting for 5m candle data.</div></div>
 <div class="card"><h2>Signal explanation</h2><div id="mayankReason" class="muted">No signal generated.</div></div>
+<div class="card"><h2>Mayank psychology & trade discipline</h2><div id="mayankPsychology" class="muted">Waiting for analysis. FOMO, early entries, sideways conditions and emotional position changes will be flagged.</div></div>
 <div class="note">Rule interpretation for BTCUSD and XAUTUSD: 5m chart; 9 EMA above/below 15 EMA; clear directional slope (the original video's visual 30° rule is approximated with an ATR-normalised slope filter because chart angle changes with zoom and scale); avoid flat/sideways EMAs; confirm with pin bar, marubozu/full-body or strong-body candle; signal-candle high/low is the breakout trigger; stop beyond the signal candle; initial target 2R. A signal is only a research alert. Test separately on BTC and XAUTUSD with fees, slippage and funding before relying on it. No orders are placed.</div>
 </div>
 </section>
@@ -613,59 +614,49 @@ function mayankCheckRow(label,ok,detail=''){
  return '<div class="feedrow"><span>'+label+(detail?' · '+detail:'')+'</span><b class="'+(ok?'green':'muted')+'">'+(ok?'✓ PASS':'— WAIT')+'</b></div>';
 }
 async function runMayankAnalysis(){
- if(mayankBusy)return;mayankBusy=true;$('mayankStatus').textContent='Loading 5-minute Delta candles…';
+ if(mayankBusy)return;mayankBusy=true;$('mayankStatus').textContent='Loading completed 4H, 1H and 5m candles…';
  try{
   const symbol=$('symbol').value.trim().toUpperCase()||current;
-  const rows0=await fetchFrame(symbol,'5m',240),now=Math.floor(Date.now()/1000);
-  const rows=rows0.filter(x=>x.time+300<=now);
-  if(rows.length<40)throw Error('Need at least 40 completed 5-minute candles.');
-  const closes=rows.map(x=>x.close),fast=ema(closes,9),slow=ema(closes,15),priorFast=ema(closes.slice(0,-5),9),priorSlow=ema(closes.slice(0,-5),15),atr=atrValue(rows,14)||0,last=rows.at(-1);
-  const slopeFast=atr?(fast-priorFast)/atr:0,slopeSlow=atr?(slow-priorSlow)/atr:0;
-  const bullTrend=fast>slow&&slopeFast>=0.08&&slopeSlow>0&&last.close>fast;
-  const bearTrend=fast<slow&&slopeFast<=-0.08&&slopeSlow<0&&last.close<fast;
-  const separation=atr>0&&Math.abs(fast-slow)>=atr*0.05;
-  const flat=!separation||(!bullTrend&&!bearTrend);
-  const bull=mayankPattern(rows,1),bear=mayankPattern(rows,-1);
-  const bullSetup=bullTrend&&separation&&bull.ok,bearSetup=bearTrend&&separation&&bear.ok;
-  let live=last.close;
-  try{
-   const tr=await fetch('/api/tickers?symbol='+encodeURIComponent(symbol),{cache:'no-store'}),td=await tr.json();
-   const list=Array.isArray(td.result)?td.result:[td.result||td],t=list.find(x=>(x.symbol||x.s||x.sy)===symbol)||list[0];
-   const lp=Number(t?.last_price??t?.close??t?.mark_price??t?.spot_price);
-   if(Number.isFinite(lp)&&lp>0)live=lp;
-  }catch(e){}
-  let side=0,signal='WAIT',pattern='No qualifying setup',entry=null,stop=null,target=null,triggered=false;
-  if(bullSetup){side=1;pattern=bull.name;entry=last.high;stop=last.low;const risk=entry-stop;target=entry+2*risk;triggered=live>=entry;signal=triggered?'BUY':'BUY SETUP';}
-  else if(bearSetup){side=-1;pattern=bear.name;entry=last.low;stop=last.high;const risk=stop-entry;target=entry-2*risk;triggered=live<=entry;signal=triggered?'SELL':'SELL SETUP';}
-  const risk=side?Math.abs(entry-stop):null;
-  // Directional confluence: five independently visible checks, calculated from the same live ticker + completed 5m candles.
-  const bullChecks=[bullTrend,separation,bull.ok,last.close>fast,live>=last.high];
-  const bearChecks=[bearTrend,separation,bear.ok,last.close<fast,live<=last.low];
-  const bullScore=bullChecks.filter(Boolean).length,bearScore=bearChecks.filter(Boolean).length;
-  const scoreSide=bullScore>bearScore?1:bearScore>bullScore?-1:0;
-  const score=scoreSide===1?bullScore:scoreSide===-1?bearScore:Math.max(bullScore,bearScore);
-  const scoreLabel=scoreSide===1?(live>=last.high?'BUY · breakout confirmed':'BUY BIAS · waiting for breakout'):scoreSide===-1?(live<=last.low?'SELL · breakout confirmed':'SELL BIAS · waiting for breakdown'):'WAIT · no directional edge';
-  $('mayankScore').textContent=score+' / 5';
-  $('mayankScore').className='value '+(scoreSide===1?'green':scoreSide===-1?'red':'amber');
-  $('mayankScoreLabel').textContent=scoreLabel+' · confluence, not win probability';
+  const [a,b,c]=await Promise.all([fetchFrame(symbol,'5m',240),fetchFrame(symbol,'1h',180),fetchFrame(symbol,'4h',120)]);
+  const now=Math.floor(Date.now()/1000),m5=a.filter(x=>x.time+300<=now),h1=b.filter(x=>x.time+3600<=now),h4=c.filter(x=>x.time+14400<=now);
+  if(m5.length<50||h1.length<35||h4.length<30)throw Error('Need sufficient completed 5m, 1H and 4H candles.');
+  const pivots=rows=>{const H=[],L=[];for(let i=3;i<rows.length-3;i++){let hi=true,lo=true;for(let j=i-3;j<=i+3;j++){if(j===i)continue;if(rows[j].high>=rows[i].high)hi=false;if(rows[j].low<=rows[i].low)lo=false;}if(hi)H.push(rows[i].high);if(lo)L.push(rows[i].low);}return {H,L};};
+  const structure=rows=>{const p=pivots(rows),last=rows.at(-1),hh=p.H.at(-1),ph=p.H.at(-2),ll=p.L.at(-1),pl=p.L.at(-2);if(!Number.isFinite(hh)||!Number.isFinite(ph)||!Number.isFinite(ll)||!Number.isFinite(pl))return {bias:'Neutral',high:hh,low:ll,event:'Waiting for confirmed swings'};let bias=hh>ph&&ll>pl?'Bullish':hh<ph&&ll<pl?'Bearish':'Neutral',event='Mixed / range structure';if(last.close>hh){bias='Bullish';event='Bullish BOS / close above swing high';}else if(last.close<ll){bias='Bearish';event='Bearish BOS / close below swing low';}const recent=rows.slice(-6,-1),fakeUp=recent.some(x=>x.high>hh&&x.close<hh),fakeDown=recent.some(x=>x.low<ll&&x.close>ll);if(fakeUp)event='Failed upside breakout / possible buy-side sweep';if(fakeDown)event='Failed downside breakout / possible sell-side sweep';return {bias,high:hh,low:ll,event,fakeout:fakeUp||fakeDown};};
+  const s4=structure(h4),s1=structure(h1),s5=structure(m5),closes=m5.map(x=>x.close),fast=ema(closes,9),slow=ema(closes,15),pf=ema(closes.slice(0,-5),9),ps=ema(closes.slice(0,-5),15),atr=atrValue(m5,14)||0,last=m5.at(-1);
+  const sf=atr?(fast-pf)/atr:0,ss=atr?(slow-ps)/atr:0,sep=atr>0&&Math.abs(fast-slow)>=atr*.05;
+  const up=fast>slow&&sf>0&&ss>=0&&last.close>fast,down=fast<slow&&sf<0&&ss<=0&&last.close<fast;
+  const bull=mayankPattern(m5,1),bear=mayankPattern(m5,-1),buyHTF=s4.bias==='Bullish'&&s1.bias==='Bullish',sellHTF=s4.bias==='Bearish'&&s1.bias==='Bearish';
+  const buyStruct=s1.bias==='Bullish'&&!s1.fakeout&&s5.bias!=='Bearish',sellStruct=s1.bias==='Bearish'&&!s1.fakeout&&s5.bias!=='Bullish';
+  const buyZone=(Number.isFinite(s5.low)&&Math.abs(last.close-s5.low)<=Math.max(atr*1.5,last.close*.0015))||last.close>Math.max(...m5.slice(-21,-1).map(x=>x.high));
+  const sellZone=(Number.isFinite(s5.high)&&Math.abs(last.close-s5.high)<=Math.max(atr*1.5,last.close*.0015))||last.close<Math.min(...m5.slice(-21,-1).map(x=>x.low));
+  let live=last.close;try{const r=await fetch('/api/tickers?symbol='+encodeURIComponent(symbol),{cache:'no-store'}),d=await r.json(),list=Array.isArray(d.result)?d.result:[d.result||d],t=list.find(x=>(x.symbol||x.s||x.sy)===symbol)||list[0],v=Number(t?.last_price??t?.close??t?.mark_price??t?.spot_price);if(Number.isFinite(v)&&v>0)live=v;}catch(e){}
+  const buyTrig=live>=last.high,sellTrig=live<=last.low;
+  const bc=[buyHTF,buyStruct,up&&sep,bull.ok&&last.close>fast,buyZone&&buyTrig],sc=[sellHTF,sellStruct,down&&sep,bear.ok&&last.close<fast,sellZone&&sellTrig];
+  const bn=bc.filter(Boolean).length,sn=sc.filter(Boolean).length;
+  let side=bn>=4&&bn>sn&&buyHTF&&buyStruct&&up&&sep?1:sn>=4&&sn>bn&&sellHTF&&sellStruct&&down&&sep?-1:0;
+  let entry=side===1?last.high:side===-1?last.low:null,stop=null,target=null,triggered=side===1?buyTrig:side===-1?sellTrig:false,risk=null;
+  if(side===1)stop=Math.min(last.low,Number.isFinite(s5.low)?s5.low:last.low)-Math.max(atr*.15,last.close*.0002);
+  if(side===-1)stop=Math.max(last.high,Number.isFinite(s5.high)?s5.high:last.high)+Math.max(atr*.15,last.close*.0002);
+  if(side){risk=Math.abs(entry-stop);if(!(risk>0)||risk>atr*4){side=0;entry=stop=risk=null;triggered=false;}else target=entry+side*2*risk;}
+  const scoreSide=bn>sn?1:sn>bn?-1:0,score=Math.max(bn,sn),signal=side?(side===1?(triggered?'BUY':'BUY SETUP'):(triggered?'SELL':'SELL SETUP')):'WAIT';
+  $('mayankScore').textContent=score+' / 5';$('mayankScore').className='value '+(scoreSide===1?'green':scoreSide===-1?'red':'amber');
+  $('mayankScoreLabel').textContent=(score<=1?'Insufficient conditions':score<=3?'Setup developing':score===4?'Stronger confluence':'All conditions confirmed')+' · '+(scoreSide===1?'BUY':scoreSide===-1?'SELL':'WAIT')+' · not win probability';
   $('mayankDecision').textContent=signal;$('mayankDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
-  $('mayankSignalType').textContent=pattern+(side&&!triggered?' · waiting for signal-candle breakout':triggered?' · breakout confirmed':' · no trade');
+  $('mayankSignalType').textContent=(side===1?bull.name:side===-1?bear.name:'No complete setup')+(side&&!triggered?' · wait for signal candle break':triggered?' · trigger crossed':' · no trade');
   $('mayankPrice').textContent=n(live);$('mayankEntry').textContent=entry?n(entry):'—';$('mayankStop').textContent=stop?n(stop):'—';$('mayankTarget').textContent=target?n(target):'—';$('mayankRisk').textContent=risk?n(risk):'—';
-  $('mayankIndicator').innerHTML='EMA 9: <b>'+n(fast)+'</b> · EMA 15: <b>'+n(slow)+'</b><br>9 EMA slope: <b>'+slopeFast.toFixed(3)+' ATR / 5 candles</b> · 15 EMA slope: <b>'+slopeSlow.toFixed(3)+' ATR / 5 candles</b><br>ATR 14: <b>'+n(atr)+'</b> · EMA separation: <b>'+(separation?'Directional':'Too narrow / flat')+'</b><br>Last completed 5m candle: '+new Date(last.time*1000).toLocaleString();
-  const buyLabels=['Bullish 9 EMA / 15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Bullish pin bar / marubozu / strong-body candle','Signal candle closes above 9 EMA','Live price breaks signal candle high'];
-  const sellLabels=['Bearish 9 EMA / 15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Bearish pin bar / marubozu / strong-body candle','Signal candle closes below 9 EMA','Live price breaks signal candle low'];
-  const buyCount=bullChecks.filter(Boolean).length,sellCount=bearChecks.filter(Boolean).length;
-  const setupState=(count,sideName)=>count<=1?' · Insufficient conditions · '+sideName:count<=3?' · '+sideName+' setup developing':count===4?' · Stronger confluence · '+sideName:' · All conditions confirmed · '+sideName;
-  const buyPanel='<div class="card"><h3 class="green">BUY conditions · '+buyCount+'/5'+setupState(buyCount,'BUY')+'</h3>'+buyLabels.map((x,i)=>mayankCheckRow(x,bullChecks[i])).join('')+'</div>';
-  const sellPanel='<div class="card"><h3 class="red">SELL conditions · '+sellCount+'/5'+setupState(sellCount,'SELL')+'</h3>'+sellLabels.map((x,i)=>mayankCheckRow(x,bearChecks[i])).join('')+'</div>';
-  $('mayankChecklist').innerHTML=buyPanel+sellPanel;
-  $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
-  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
- renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
+  $('mayankIndicator').innerHTML='4H structure: <b>'+s4.bias+'</b> · '+s4.event+'<br>1H structure: <b>'+s1.bias+'</b> · '+s1.event+'<br>5m structure: <b>'+s5.bias+'</b> · '+s5.event+'<br>EMA 9: <b>'+n(fast)+'</b> · EMA 15: <b>'+n(slow)+'</b> · ATR 14: <b>'+n(atr)+'</b><br>EMA slopes: '+sf.toFixed(3)+' / '+ss.toFixed(3)+' ATR per 5 candles · completed 5m candle: '+new Date(last.time*1000).toLocaleString();
+  const bl=['4H + 1H bullish trend alignment','1H bullish structure; no opposing failed breakout','5m EMA 9/15 slope and separation; not sideways','Completed bullish candle confirmation above 9 EMA','Support / breakout context and live break of signal high'],sl=['4H + 1H bearish trend alignment','1H bearish structure; no opposing failed breakout','5m EMA 9/15 slope and separation; not sideways','Completed bearish candle confirmation below 9 EMA','Resistance / breakdown context and live break of signal low'];
+  const state=(v,n)=>v<=1?' · Insufficient conditions · '+n:v<=3?' · Setup developing · '+n:v===4?' · Stronger confluence · '+n:' · All conditions confirmed · '+n;
+  $('mayankChecklist').innerHTML='<div class="card"><h3 class="green">BUY · '+bn+'/5'+state(bn,'BUY')+'</h3>'+bl.map((x,i)=>mayankCheckRow(x,bc[i])).join('')+'</div><div class="card"><h3 class="red">SELL · '+sn+'/5'+state(sn,'SELL')+'</h3>'+sl.map((x,i)=>mayankCheckRow(x,sc[i])).join('')+'</div>';
+  const fomo=side&&triggered&&Math.abs(live-entry)>atr*.75;
+  $('mayankPsychology').textContent=side===0?'Discipline: WAIT. Avoid sideways/mixed structure and conflicting timeframes.':fomo?'FOMO warning: price is more than 0.75 ATR beyond the trigger. Do not chase; wait for a fresh setup.':triggered?'Trade discipline: keep the planned structural stop; do not widen it or add size just because the position is profitable. Accept the predefined risk.':'Patience check: wait for the completed candle and signal-candle break. Do not enter early from excitement or fear of missing out.';
+  $('mayankReason').textContent=side===1?'Aligned 4H/1H bullish structure, 5m EMA/candle confirmation. Stop is below signal/swing low; 2R is a planning target. '+(triggered?'Trigger crossed. Check FOMO and risk before acting.':'Wait for signal high to break.'):side===-1?'Aligned 4H/1H bearish structure, 5m EMA/candle confirmation. Stop is above signal/swing high; 2R is a planning target. '+(triggered?'Trigger crossed. Check FOMO and risk before acting.':'Wait for signal low to break.'):'WAIT: require aligned higher-timeframe structure, 5m confirmation and key-level context. Sideways market or mixed structure means no trade.';
+  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · completed 4H / 1H / 5m candles · analysis only';
+  renderLiquidity('mayankLiquidity',m5,await getLiquidityDaily(symbol));
   if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);
-  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
+  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Structural stop '+n(stop)+' · 2R plan '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
- }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
+ }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required timeframe data or setup conditions are unavailable.';$('mayankPsychology').textContent='Discipline: WAIT until all required timeframe data is available.';}
  finally{mayankBusy=false;}
 }
 function showGlobalSignal(title,body,side){
