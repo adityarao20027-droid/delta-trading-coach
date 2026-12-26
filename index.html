@@ -143,23 +143,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h2>Signal explanation</h2><div id="mayankReason" class="muted">No signal generated.</div></div>
 <div class="card"><h2>Mayank trade plan · Rulebook output</h2><div id="mayankTradePlan" class="muted">Run analysis to see market quality, entry state, invalidation and management plan.</div></div>
 
-<div class="card" id="mayankPaperPanel">
- <h2>Mayank AI · Automated Paper Trading</h2>
- <div class="muted">Virtual trades only · no exchange orders · no real funds. Auto mode opens a virtual position only when Mayank AI has an eligible confirmed BUY/SELL signal.</div>
- <div class="actions"><button class="primary" id="paperAutoBtn" onclick="togglePaperAuto()">Auto Paper Trading: OFF</button><button onclick="refreshPaperStats()">Refresh paper results</button></div>
- <div class="grid" style="margin-top:10px">
-  <div class="card"><h3>Open trades</h3><div class="value" id="paperOpen">0</div></div>
-  <div class="card"><h3>Closed trades</h3><div class="value" id="paperClosed">0</div></div>
-  <div class="card"><h3>Win rate</h3><div class="value" id="paperWinRate">—</div></div>
-  <div class="card"><h3>Net P/L</h3><div class="value" id="paperPnl">0</div><div class="muted">Virtual quote units · estimated 0.06% round-trip fees</div></div>
- </div>
- <div class="muted" id="paperStatus">Auto mode is OFF. Enable it to create virtual trades from confirmed Mayank signals.</div>
- <div class="card"><h3>Paper trade history</h3><div id="paperRows" class="tablewrap muted">No paper trades yet.</div></div>
- <div class="note">One open paper trade per symbol. Quantity defaults to 1 contract unit. SL/TP is checked against the latest available ticker when the app is open. If the app/server is offline, monitoring pauses. No spread, funding, liquidation or partial fills are modeled. Runtime SQLite data may be lost on a Render restart/redeploy because this service has no persistent disk attached.</div>
-</div>
-\n<div class="card"><h2>Mayank psychology & trade discipline</h2><div id="mayankPsychology" class="muted">Waiting for analysis. FOMO, early entries, sideways conditions and emotional position changes will be flagged.</div></div>
-<div class="note">AI implementation interpretation for BTCUSD and XAUTUSD: completed 4H/1H context plus 5m execution, EMA 9/15, directional slope, candle pattern, key-level context and live signal-candle break. These numerical filters and the 2R target are AI estimates, not fixed Mayank rules proven by the transcripts. If live quote is unavailable or candles are stale, entry cannot be confirmed. A signal is only a research alert; test separately on BTC and XAUTUSD with fees, slippage and funding. No orders are placed.</div>
-</div>
+
 </section>
 <section class="tab" id="watch">
 <div class="card"><h2>Find Delta contracts</h2><label>Search product symbol or underlying</label><input id="search" placeholder="BTC, ETH, SOL, BTC options…" oninput="renderProducts()">
@@ -631,24 +615,7 @@ function mayankCheckRow(label,ok,detail=''){
  return '<div class="feedrow"><span>'+label+(detail?' · '+detail:'')+'</span><b class="'+(ok?'green':'muted')+'">'+(ok?'✓ PASS':'— WAIT')+'</b></div>';
 }
 
-let paperAuto = localStorage.getItem('mayankPaperAuto') === 'on';
-function updatePaperAutoButton(){const b=$('paperAutoBtn');if(b){b.textContent='Auto Paper Trading: '+(paperAuto?'ON':'OFF');b.className=paperAuto?'primary':' ';}}
-async function togglePaperAuto(){paperAuto=!paperAuto;localStorage.setItem('mayankPaperAuto',paperAuto?'on':'off');updatePaperAutoButton();$('paperStatus').textContent=paperAuto?'Auto mode ON · waiting for confirmed Mayank entries.':'Auto mode OFF · no new virtual trades will be opened.';}
-async function createPaperTrade(symbol,side,entry,stop,target,candle){
- try{const r=await fetch('/api/paper/trades',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,side,entry,stop,target,quantity:1,signal_candle:candle})});const d=await r.json();if(!r.ok)throw Error(d.detail||'Could not create paper trade');$('paperStatus').textContent=d.created?'Virtual '+side+' opened for '+symbol+' at '+n(entry):'An open paper trade already exists for '+symbol+'.';await refreshPaperStats();}
- catch(e){$('paperStatus').textContent='Paper trade error: '+e.message;}
-}
-async function refreshPaperStats(){
- try{const r=await fetch('/api/paper/stats',{cache:'no-store'}),d=await r.json();if(!r.ok)throw Error(d.detail||'Stats unavailable');
- $('paperOpen').textContent=d.open;$('paperClosed').textContent=d.closed;$('paperWinRate').textContent=d.win_rate==null?'—':d.win_rate+'%';$('paperPnl').textContent=Number(d.net_pnl).toFixed(4);
- $('paperRows').innerHTML=d.trades.length?'<table><thead><tr><th>Symbol</th><th>Side</th><th>Entry</th><th>SL</th><th>TP</th><th>Status</th><th>Result</th></tr></thead><tbody>'+d.trades.map(t=>'<tr><td>'+esc(t.symbol)+'</td><td>'+esc(t.side)+'</td><td>'+n(t.entry)+'</td><td>'+n(t.stop)+'</td><td>'+n(t.target)+'</td><td>'+esc(t.status)+(t.reason?' · '+esc(t.reason):'')+'</td><td>'+(t.pnl==null?'—':Number(t.pnl).toFixed(4))+'</td></tr>').join('')+'</tbody></table>':'No paper trades yet.';
- }catch(e){$('paperStatus').textContent='Paper history unavailable: '+e.message;}
-}
-async function monitorPaperPrice(){
- try{const symbol=$('symbol')?.value?.trim().toUpperCase()||current;const r=await fetch('/api/tickers?symbol='+encodeURIComponent(symbol),{cache:'no-store'});if(!r.ok)return;const d=await r.json(),list=Array.isArray(d.result)?d.result:[d.result||d],t=list.find(x=>(x.symbol||x.s||x.sy)===symbol)||list[0],price=Number(t?.last_price??t?.close??t?.mark_price??t?.spot_price);if(!Number.isFinite(price)||price<=0)return;await fetch('/api/paper/monitor',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({symbol,price})});await refreshPaperStats();}catch(e){}
-}
-window.addEventListener('DOMContentLoaded',()=>{updatePaperAutoButton();refreshPaperStats();setInterval(monitorPaperPrice,5000);});
-\nasync function runMayankAnalysis(){
+async function runMayankAnalysis(){
  if(mayankBusy)return;mayankBusy=true;$('mayankStatus').textContent='Loading completed 4H, 1H and 5m candles…';
  try{
   const symbol=$('symbol').value.trim().toUpperCase()||current;
@@ -702,8 +669,7 @@ window.addEventListener('DOMContentLoaded',()=>{updatePaperAutoButton();refreshP
   $('mayankTradePlan').innerHTML='<b>'+finalState+'</b><div class="feedrow"><span>Market quality</span><b>'+(candleFresh?(marketSideways?'Sideways / avoid':'Data fresh; directional check'):'Stale data / avoid')+'</b></div><div class="feedrow"><span>Directional context</span><b>'+direction+' · '+score+'/5</b></div><div class="feedrow"><span>Entry confirmation</span><b>'+(triggered?'Confirmed by live quote':liveAvailable?'Pending':'Unavailable · live quote missing')+'</b></div><div class="feedrow"><span>Trigger</span><b>'+triggerText+'</b></div><div class="feedrow"><span>Invalidation / stop</span><b>'+invalidation+'</b></div><div class="feedrow"><span>Management reference</span><b>'+targetText+'</b></div><div class="muted">Completed candle: '+new Date(last.time*1000).toLocaleString()+' · Live quote: '+(liveAvailable?'received':'not verified')+' · 4H/1H/5m data used. Score is confluence, not win probability.</div>';
   $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · completed 4H / 1H / 5m candles · analysis only';
   renderLiquidity('mayankLiquidity',m5,await getLiquidityDaily(symbol));
-  if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);\n  if(side&&triggered&&liveAvailable&&candleFresh&&!marketSideways&&paperAuto){await createPaperTrade(symbol,side===1?'BUY':'SELL',entry,stop,target,last.time);}
-  if(side&&triggered&&liveAvailable&&candleFresh&&!marketSideways&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Structural stop '+n(stop)+' · 2R plan '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
+  if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);\n  if(side&&triggered&&liveAvailable&&candleFresh&&!marketSideways&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Structural stop '+n(stop)+' · 2R plan '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
   if(!candleFresh)showGlobalSignal('MAYANK DATA STALE',symbol+' · no actionable signal until fresh completed candles arrive',0);
   if(marketSideways)showGlobalSignal('MAYANK NO TRADE',symbol+' · flat / sideways EMA condition',0);
