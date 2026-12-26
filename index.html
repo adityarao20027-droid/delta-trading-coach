@@ -30,7 +30,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <header><div class="brand"><div class="logo">Δ</div><div><h1>Delta Trading Coach</h1><div class="sub">Delta Exchange India · Live market analysis · Analysis only</div></div></div></header>
 <main>
 <div class="topline"><span id="connection" class="pill">Connecting to live feed…</span><span class="muted" id="time"></span><button id="installBtn" class="install primary" style="margin-left:auto">＋ Install App</button></div>
-<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="settings">Settings</button><button data-tab="journal">Journal</button></nav>
+<nav><button class="active" data-tab="home">Dashboard</button><button data-tab="india">Gold · NIFTY · Sensex</button><button data-tab="coach">AI Coach</button><button data-tab="mayank">Mayank AI</button><button data-tab="watch">Watchlist</button><button data-tab="analysis">Analysis</button><button data-tab="year">1-Year Structure</button><button data-tab="backtest">Backtest</button><button data-tab="news">News</button><button data-tab="risk">Risk</button><button data-tab="settings">Settings</button><button data-tab="journal">Journal</button><button data-tab="aitrades">AI Trade Log</button></nav>
 <div id="globalSignal" class="card" style="margin:10px 0;padding:12px;border:1px solid var(--line)"><b>LIVE SIGNAL MONITOR</b> · <span class="green">Mayank alerts ON</span> · <span class="green">Smart alerts ON</span><div id="globalSignalText" class="muted">Monitoring starts automatically while this app is open. Phone notifications require browser permission.</div></div>
 
 <section class="tab" id="india">
@@ -221,6 +221,14 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <section class="tab" id="journal">
 <div class="card"><h2>Trading journal</h2><div class="row"><div><label>Contract / setup</label><input id="jsetup" placeholder="BTCUSD breakout"></div><div><label>Realized P&L (₹)</label><input id="jpnl" type="number"></div></div><label>Lesson / rule adherence</label><input id="jlesson" placeholder="Followed stop, no revenge trade…"><button class="primary" onclick="saveJournal()" style="margin-top:10px">Save entry</button><div id="journalList" style="margin-top:10px"></div></div>
 </section>
+<section class="tab" id="aitrades"><div class="card"><h2>Daily AI Trade Activity</h2>
+<div class="muted">Separate Mayank AI and AI Coach setup counts. Times are IST. Setups waiting for entry are not executed trades.</div>
+<div class="row"><div><label>Report date</label><input id="aiTradeDate" type="date"></div><div><label>AI engine</label><select id="aiTradeAgent"><option value="ALL">Both AIs</option><option>Mayank AI</option><option>AI Coach</option></select></div></div>
+<div class="grid" style="margin-top:10px"><div class="card"><h3>BUY setups</h3><div class="value green" id="aiBuyCount">0</div></div><div class="card"><h3>SELL setups</h3><div class="value red" id="aiSellCount">0</div></div><div class="card"><h3>Entry triggered</h3><div class="value" id="aiTriggeredCount">0</div></div><div class="card"><h3>Waiting for entry</h3><div class="value amber" id="aiWaitingCount">0</div></div></div>
+<div class="card"><h2>Engine comparison</h2><div id="aiEngineSummary" class="tablewrap muted">No signals yet.</div></div>
+<div class="card"><h2>Signal history · Entry point & time</h2><div id="aiTradeRows" class="tablewrap muted">Signals appear when an engine generates a valid setup.</div></div>
+<div class="actions"><button onclick="renderAiTradeReport()">Refresh report</button><button onclick="exportAiTradeReport()">Export CSV</button></div>
+<div class="note">Counts are generated AI setups, not real orders or completed trades. This app does not place orders. History is stored in this browser on this device.</div></div></section>
 <div class="note">Live feed is public market data; no API key is needed for these public channels. The app never asks for your Delta password, API secret, OTP, or trading permissions. It contains no order placement or account access. Market feed may disconnect or be delayed by network/exchange conditions.</div>
 <footer>Delta Trading Coach · Add to Home Screen for an app-like full-screen experience</footer>
 </main>
@@ -444,7 +452,7 @@ function renderCoach(){
  const checks=side===1?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:side===-1?[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]:(bullChecks>=bearChecks?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]);
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
  const reason=side===1?'Bullish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bullish candle all passed.':side===-1?'Bearish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bearish candle all passed.':'WAIT: no complete 9/15 EMA pullback-and-confirmation setup. Avoid flat/overlapping EMAs and mixed higher timeframes.';
- $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
+ $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');\n if(side)recordAiSignal('AI Coach',current,side,entry,stop,t1,last?.time,false);
  $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
  renderLiquidity('coachLiquidity',rows,f['1D']||[]);
  $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
@@ -512,7 +520,7 @@ async function runMayankAnalysis(){
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
   $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
  renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
-  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
+  if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);\n  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
  }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
  finally{mayankBusy=false;}
@@ -633,6 +641,29 @@ async function loadNews(){
  }catch(e){$('newsStatus').textContent='News unavailable: '+e.message}
 }
 
+let aiTradeRecords=JSON.parse(localStorage.getItem('deltaCoachAiTrades')||'[]');
+function istDateKey(ts=Date.now()){return new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Kolkata',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(ts));}
+function recordAiSignal(agent,symbol,side,entry,stop,target,candleTime,triggered){
+ if(!side||!Number.isFinite(Number(entry))||!candleTime)return;
+ const id=[agent,symbol,side,candleTime].join('|'),i=aiTradeRecords.findIndex(x=>x.id===id),stamp=Date.now();
+ const r={id,agent,symbol,side:side>0?'BUY':'SELL',entry:Number(entry),stop:Number(stop),target:Number(target),candleTime:Number(candleTime),signalTime:stamp,tradeDate:istDateKey(stamp),status:triggered?'Entry triggered':'Setup · waiting for entry'};
+ if(i>=0){r.signalTime=aiTradeRecords[i].signalTime;r.tradeDate=aiTradeRecords[i].tradeDate;if(!triggered&&aiTradeRecords[i].status==='Entry triggered')r.status='Entry triggered';aiTradeRecords[i]=r;}else aiTradeRecords.unshift(r);
+ aiTradeRecords=aiTradeRecords.slice(0,5000);localStorage.setItem('deltaCoachAiTrades',JSON.stringify(aiTradeRecords));renderAiTradeReport();
+}
+function renderAiTradeReport(){
+ const d=$('aiTradeDate'),a=$('aiTradeAgent');if(!d||!a)return;if(!d.value)d.value=istDateKey();
+ const rows=aiTradeRecords.filter(x=>x.tradeDate===d.value&&(a.value==='ALL'||x.agent===a.value));
+ const buy=rows.filter(x=>x.side==='BUY').length,sell=rows.filter(x=>x.side==='SELL').length,hit=rows.filter(x=>x.status==='Entry triggered').length;
+ $('aiBuyCount').textContent=buy;$('aiSellCount').textContent=sell;$('aiTriggeredCount').textContent=hit;$('aiWaitingCount').textContent=rows.length-hit;
+ $('aiEngineSummary').innerHTML='<table><thead><tr><th>AI engine</th><th>BUY</th><th>SELL</th><th>Triggered</th><th>Total</th></tr></thead><tbody>'+['Mayank AI','AI Coach'].filter(x=>a.value==='ALL'||x===a.value).map(name=>{const z=rows.filter(x=>x.agent===name);return '<tr><td>'+name+'</td><td class="green">'+z.filter(x=>x.side==='BUY').length+'</td><td class="red">'+z.filter(x=>x.side==='SELL').length+'</td><td>'+z.filter(x=>x.status==='Entry triggered').length+'</td><td>'+z.length+'</td></tr>';}).join('')+'</tbody></table>';
+ $('aiTradeRows').innerHTML=rows.length?'<table><thead><tr><th>Time (IST)</th><th>AI</th><th>Pair</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>Status</th></tr></thead><tbody>'+rows.slice().sort((x,y)=>y.signalTime-x.signalTime).map(x=>'<tr><td>'+new Date(x.signalTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td>'+esc(x.agent)+'</td><td>'+esc(x.symbol)+'</td><td class="'+(x.side==='BUY'?'green':'red')+'">'+x.side+'</td><td>'+n(x.entry)+'</td><td>'+n(x.stop)+'</td><td>'+n(x.target)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No valid AI setup for this date and filter.</p>';
+}
+function exportAiTradeReport(){
+ const rows=aiTradeRecords.filter(x=>x.tradeDate===$('aiTradeDate').value&&($('aiTradeAgent').value==='ALL'||x.agent===$('aiTradeAgent').value)),keys=['tradeDate','signalTime','agent','symbol','side','entry','stop','target','status'];
+ const csv=[keys.join(','),...rows.map(x=>keys.map(k=>JSON.stringify(k==='signalTime'?new Date(x[k]).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}):x[k]??'')).join(','))].join('\\n');
+ const url=URL.createObjectURL(new Blob([csv],{type:'text/csv'})),link=document.createElement('a');link.href=url;link.download='ai-trade-report-'+$('aiTradeDate').value+'.csv';link.click();URL.revokeObjectURL(url);
+}
+$('aiTradeDate')?.addEventListener('change',renderAiTradeReport);$('aiTradeAgent')?.addEventListener('change',renderAiTradeReport);
 let journal=JSON.parse(localStorage.getItem('deltaCoachJournal')||'[]');
 function saveJournal(){let setup=$('jsetup').value;if(!setup){alert('Enter contract / setup');return}journal.unshift({date:new Date().toLocaleString('en-IN'),setup,pnl:+$('jpnl').value||0,lesson:$('jlesson').value});localStorage.setItem('deltaCoachJournal',JSON.stringify(journal));renderJournal();$('jsetup').value='';$('jpnl').value='';$('jlesson').value=''}
 function renderJournal(){$('journalList').innerHTML=journal.map(x=>`<div class="feedrow"><div><b>${esc(x.setup)}</b><div class="muted">${esc(x.date)} · ${esc(x.lesson||'')}</div></div><b class="${x.pnl>=0?'green':'red'}">${money(x.pnl)}</b></div>`).join('')||'<p class="muted">No trades recorded.</p>'}
@@ -641,7 +672,7 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(!document.hidden)scheduleAutoAnalysis()},15000);
+renderJournal();renderAiTradeReport();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(!document.hidden)scheduleAutoAnalysis()},15000);
 
 /* Liquidity engine: estimates price-action liquidity pools from OHLC candles; it cannot see hidden resting orders. */
 let liquidityLevels=[];
