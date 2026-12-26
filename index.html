@@ -532,7 +532,8 @@ function renderCoach(){
  const checks=side===1?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:side===-1?[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]:(bullChecks>=bearChecks?[bullHTF,bullLTF,touchedBand,bullCandle,bullReclaim]:[bearHTF,bearLTF,touchedBand,bearCandle,bearReject]);
  $('coachChecklist').innerHTML=labels.map((x,i)=>'<div class="feedrow"><span>'+x+'</span><b class="'+(checks[i]?'green':'muted')+'">'+(checks[i]?'✓ PASS':'— NOT MET')+'</b></div>').join('');
  const reason=side===1?'Bullish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bullish candle all passed.':side===-1?'Bearish 9/15 EMA alignment, higher-timeframe confirmation, pullback and bearish candle all passed.':'WAIT: no complete 9/15 EMA pullback-and-confirmation setup. Avoid flat/overlapping EMAs and mixed higher timeframes.';
- $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');\n if(side)recordAiSignal('AI Coach',current,side,entry,stop,t1,last?.time,false);
+ $('coachReason').textContent=reason+(side?' Stop is beyond the signal candle extreme with a small ATR buffer; targets are 2R and 3R.':'');
+ if(side)recordAiSignal('AI Coach',current,side,entry,stop,t1,last?.time,false);
  $('liquidityRead').textContent='Strategy focus: trend + EMA pullback + candle confirmation. EMA separation filter uses ATR-normalised distance, not a fixed chart angle. Latest 5m ATR: '+n(atr)+'.';
  renderLiquidity('coachLiquidity',rows,f['1D']||[]);
  $('coachStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · 5m candles '+rows.length+' · 9/15 EMA strategy · no win probability implied';
@@ -600,7 +601,8 @@ async function runMayankAnalysis(){
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
   $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
  renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
-  if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);\n  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
+  if(side)recordAiSignal('Mayank AI',symbol,side,entry,stop,target,last.time,triggered);
+  if(side&&triggered&&mayankAlerts){const key=symbol+'|'+signal+'|'+last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(entry)+' · Stop '+n(stop)+' · Target '+n(target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for breakout at '+n(entry),side);
  }catch(e){$('mayankStatus').textContent='Analysis unavailable: '+e.message;$('mayankDecision').textContent='WAIT';$('mayankDecision').className='value amber';$('mayankReason').textContent='No signal generated because required market data or setup conditions are unavailable.';}
  finally{mayankBusy=false;}
