@@ -137,7 +137,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="card"><h3>Risk per contract unit</h3><div class="value" id="mayankRisk">—</div></div>
 </div>
 <div class="card"><h2>Mayank indicator · 9 EMA / 15 EMA</h2><div id="mayankIndicator" class="muted">No indicator values yet.</div></div>
-<div class="card"><h2>Buy / sell conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate the rules.</div></div>
+<div class="card"><h2>Buy / sell setup conditions</h2><div id="mayankChecklist" class="muted">Run analysis to evaluate BUY and SELL conditions separately.</div></div>
 <div class="card"><h2>Liquidity map · Mayank AI</h2><div id="mayankLiquidity" class="muted">Waiting for 5m candle data.</div></div>
 <div class="card"><h2>Signal explanation</h2><div id="mayankReason" class="muted">No signal generated.</div></div>
 <div class="note">Rule interpretation for BTCUSD and XAUTUSD: 5m chart; 9 EMA above/below 15 EMA; clear directional slope (the original video's visual 30° rule is approximated with an ATR-normalised slope filter because chart angle changes with zoom and scale); avoid flat/sideways EMAs; confirm with pin bar, marubozu/full-body or strong-body candle; signal-candle high/low is the breakout trigger; stop beyond the signal candle; initial target 2R. A signal is only a research alert. Test separately on BTC and XAUTUSD with fees, slippage and funding before relying on it. No orders are placed.</div>
@@ -649,9 +649,13 @@ async function runMayankAnalysis(){
   $('mayankSignalType').textContent=pattern+(side&&!triggered?' · waiting for signal-candle breakout':triggered?' · breakout confirmed':' · no trade');
   $('mayankPrice').textContent=n(live);$('mayankEntry').textContent=entry?n(entry):'—';$('mayankStop').textContent=stop?n(stop):'—';$('mayankTarget').textContent=target?n(target):'—';$('mayankRisk').textContent=risk?n(risk):'—';
   $('mayankIndicator').innerHTML='EMA 9: <b>'+n(fast)+'</b> · EMA 15: <b>'+n(slow)+'</b><br>9 EMA slope: <b>'+slopeFast.toFixed(3)+' ATR / 5 candles</b> · 15 EMA slope: <b>'+slopeSlow.toFixed(3)+' ATR / 5 candles</b><br>ATR 14: <b>'+n(atr)+'</b> · EMA separation: <b>'+(separation?'Directional':'Too narrow / flat')+'</b><br>Last completed 5m candle: '+new Date(last.time*1000).toLocaleString();
-  const checks=scoreSide===1?bullChecks:scoreSide===-1?bearChecks:[bullTrend||bearTrend,separation,bull.ok||bear.ok,false,false];
-  const labels=['9/15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Qualifying pin bar / marubozu / strong-body candle','Signal candle closes on correct side of 9 EMA','Live price breaks signal candle high (buy) / low (sell)'];
-  $('mayankChecklist').innerHTML=labels.map((x,i)=>mayankCheckRow(x,checks[i])).join('');
+  const buyLabels=['Bullish 9 EMA / 15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Bullish pin bar / marubozu / strong-body candle','Signal candle closes above 9 EMA','Live price breaks signal candle high'];
+  const sellLabels=['Bearish 9 EMA / 15 EMA direction and slope','EMAs sufficiently separated; avoid sideways market','Bearish pin bar / marubozu / strong-body candle','Signal candle closes below 9 EMA','Live price breaks signal candle low'];
+  const buyCount=bullChecks.filter(Boolean).length,sellCount=bearChecks.filter(Boolean).length;
+  const setupState=(count,sideName)=>count>1?' · '+sideName+' setup developing':count===1?' · only 1 condition met':' · not enough conditions';
+  const buyPanel='<div class="card"><h3 class="green">BUY conditions · '+buyCount+'/5'+setupState(buyCount,'BUY')+'</h3>'+buyLabels.map((x,i)=>mayankCheckRow(x,bullChecks[i])).join('')+'</div>';
+  const sellPanel='<div class="card"><h3 class="red">SELL conditions · '+sellCount+'/5'+setupState(sellCount,'SELL')+'</h3>'+sellLabels.map((x,i)=>mayankCheckRow(x,bearChecks[i])).join('')+'</div>';
+  $('mayankChecklist').innerHTML=buyPanel+sellPanel;
   $('mayankReason').textContent=side===1?'Bullish 9/15 EMA trend and bullish '+pattern+'. Entry is above the signal candle high; stop is below its low; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle high.') : side===-1?'Bearish 9/15 EMA trend and bearish '+pattern+'. Entry is below the signal candle low; stop is above its high; target is 2R. '+(triggered?'The latest live/last price has crossed the trigger.':'Wait for price to break the signal candle low.'):'WAIT: no complete trend + momentum candle setup. Avoid flat/sideways EMA conditions; do not force an entry.';
   $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · '+rows.length+' completed 5m candles · analysis only';
  renderLiquidity('mayankLiquidity',rows,await getLiquidityDaily(symbol));
