@@ -7,8 +7,6 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
-import sqlite3
-import os
 
 BASE = "https://api.india.delta.exchange"
 ROOT = Path(__file__).resolve().parent
@@ -93,92 +91,6 @@ async def yearly(symbol: str = "BTCUSD", days: int = 365):
         raise HTTPException(502, f"Delta historical data error: HTTP {e.response.status_code}")
     except httpx.HTTPError as e:
         raise HTTPException(502, f"Delta historical data unavailable: {str(e)[:200]}")
-
-
-# Internal paper trading only. SQLite is runtime-local on Render's ephemeral filesystem.
-PAPER_DB = os.getenv("PAPER_DB_PATH", "/tmp/mayank_paper_trades.sqlite3")
-
-def paper_conn():
-    conn = sqlite3.connect(PAPER_DB)
-    conn.row_factory = sqlite3.Row
-    return conn
-
-def init_paper_db():
-    with paper_conn() as conn:
-        conn.execute("""CREATE TABLE IF NOT EXISTS paper_trades (
-            id INTEGER PRIMARY KEY AUTOINCREMENT, symbol TEXT NOT NULL,
-            side TEXT NOT NULL, entry REAL NOT NULL, stop REAL NOT NULL,
-            target REAL NOT NULL, quantity REAL NOT NULL DEFAULT 1,
-            entry_time TEXT NOT NULL, exit_price REAL, exit_time TEXT,
-            status TEXT NOT NULL DEFAULT 'OPEN', pnl REAL, reason TEXT,
-            signal_candle INTEGER, created_at TEXT NOT NULL)""")
-init_paper_db()
-
-@app.post("/api/paper/trades")
-async def create_paper_trade(payload: dict):
-    symbol = str(payload.get("symbol", "")).upper().strip()
-    side = str(payload.get("side", "")).upper()
-    try:
-        entry, stop, target = float(payload["entry"]), float(payload["stop"]), float(payload["target"])
-        quantity = float(payload.get("quantity", 1))
-    except (KeyError, TypeError, ValueError):
-        raise HTTPException(400, "Valid entry, stop and target are required.")
-    if not symbol or len(symbol) > 40 or side not in {"BUY", "SELL"}:
-        raise HTTPException(400, "Invalid symbol or side.")
-    if not all(map(lambda x: x > 0 and x < 1e12, [entry, stop, target, quantity])) or quantity > 100:
-        raise HTTPException(400, "Invalid price or quantity. Paper quantity cap is 100.")
-    if (side == "BUY" and not stop < entry < target) or (side == "SELL" and not target < entry < stop):
-        raise HTTPException(400, "Entry, stop and target are not valid for this side.")
-    candle = int(payload.get("signal_candle", 0) or 0)
-    with paper_conn() as conn:
-        existing = conn.execute("SELECT * FROM paper_trades WHERE symbol=? AND status='OPEN'", (symbol,)).fetchone()
-        if existing:
-            return {"created": False, "duplicate": True, "trade": dict(existing)}
-        now = datetime.now(timezone.utc).isoformat()
-        cur = conn.execute("""INSERT INTO paper_trades
-            (symbol,side,entry,stop,target,quantity,entry_time,status,signal_candle,created_at)
-            VALUES (?,?,?,?,?,?,?,'OPEN',?,?)""",
-            (symbol,side,entry,stop,target,quantity,now,candle,now))
-        row = conn.execute("SELECT * FROM paper_trades WHERE id=?", (cur.lastrowid,)).fetchone()
-        return {"created": True, "trade": dict(row)}
-
-@app.get("/api/paper/trades")
-async def list_paper_trades():
-    with paper_conn() as conn:
-        rows = conn.execute("SELECT * FROM paper_trades ORDER BY id DESC LIMIT 200").fetchall()
-        return {"trades": [dict(x) for x in rows]}
-
-@app.post("/api/paper/monitor")
-async def monitor_paper_trades(payload: dict):
-    symbol = str(payload.get("symbol", "")).upper().strip()
-    try: price = float(payload.get("price"))
-    except (TypeError, ValueError): raise HTTPException(400, "Valid live price required.")
-    if not symbol or not (price > 0 and price < 1e12): raise HTTPException(400, "Invalid symbol or price.")
-    closed = []
-    with paper_conn() as conn:
-        rows = conn.execute("SELECT * FROM paper_trades WHERE symbol=? AND status='OPEN'", (symbol,)).fetchall()
-        for t in rows:
-            reason = "STOP_LOSS" if (t["side"]=="BUY" and price <= t["stop"]) or (t["side"]=="SELL" and price >= t["stop"]) else "TAKE_PROFIT" if (t["side"]=="BUY" and price >= t["target"]) or (t["side"]=="SELL" and price <= t["target"]) else None
-            if reason:
-                exit_price = t["stop"] if reason=="STOP_LOSS" else t["target"]
-                gross = (exit_price-t["entry"])*t["quantity"]*(1 if t["side"]=="BUY" else -1)
-                fees = (t["entry"]+exit_price)*t["quantity"]*0.0006
-                pnl = gross-fees
-                now=datetime.now(timezone.utc).isoformat()
-                conn.execute("UPDATE paper_trades SET status='CLOSED',exit_price=?,exit_time=?,pnl=?,reason=? WHERE id=?",
-                             (exit_price,now,pnl,reason,t["id"]))
-                closed.append({"id":t["id"],"reason":reason,"exit_price":exit_price,"pnl":pnl})
-        return {"checked":len(rows),"closed":closed}
-
-@app.get("/api/paper/stats")
-async def paper_stats():
-    with paper_conn() as conn:
-        rows=conn.execute("SELECT * FROM paper_trades ORDER BY id DESC").fetchall()
-    closed=[dict(x) for x in rows if x["status"]=="CLOSED"]
-    wins=sum(1 for x in closed if (x["pnl"] or 0)>0)
-    losses=sum(1 for x in closed if (x["pnl"] or 0)<=0)
-    pnl=sum((x["pnl"] or 0) for x in closed)
-    return {"total":len(rows),"open":sum(1 for x in rows if x["status"]=="OPEN"),"closed":len(closed),"wins":wins,"losses":losses,"win_rate":round(wins/len(closed)*100,2) if closed else None,"net_pnl":round(pnl,8),"trades":[dict(x) for x in rows[:100]]}
 
 
 INDIA_MARKETS = {
