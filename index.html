@@ -340,7 +340,7 @@ async function pollTicker(){
   if(!socket||socket.readyState!==WebSocket.OPEN||Date.now()-lastWsTicker>12000)setStatus(true,'Live REST backup · updated '+new Date().toLocaleTimeString());
   scheduleAutoAnalysis();
  }catch(e){
-  if(!socket||socket.readyState!==WebSocket.OPEN)setStatus(false,'Feed unavailable: '+e.message);
+  setStatus(false,'REST feed error: '+e.message);
   const coachUpdated=$('coachLiveUpdated');if(coachUpdated)coachUpdated.textContent='Feed error: '+e.message;
  }
 }
