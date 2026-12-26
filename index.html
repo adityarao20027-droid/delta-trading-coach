@@ -683,7 +683,17 @@ window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();pendingInst
 $('installBtn').onclick=async()=>{if(pendingInstall){pendingInstall.prompt();await pendingInstall.userChoice;pendingInstall=null;$('installBtn').classList.remove('show')}else alert('In Chrome: tap ⋮ menu → Add to Home screen / Install app.')}
 if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('/sw.js').catch(()=>{}));
 setInterval(()=>$('time').textContent=new Date().toLocaleString('en-IN',{timeZone:'Asia/Kolkata'}),1000);
-renderJournal();renderAiTradeReport();connect();pollTicker();setInterval(pollTicker,5000);getProducts();loadCandles();loadYearAnalysis();loadNews();$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();setInterval(()=>{if(!document.hidden)scheduleAutoAnalysis()},15000);
+window.addEventListener('error',e=>{const el=$('connection');if(el){el.className='pill';el.textContent='App error: '+(e.message||'JavaScript startup failed');}});
+/* Start price polling before optional dashboard modules so one UI error cannot leave the feed stuck. */
+connect();pollTicker();setInterval(pollTicker,5000);
+try{renderJournal();}catch(e){console.error('Journal init failed',e)}
+try{renderAiTradeReport();}catch(e){console.error('AI trade report init failed',e)}
+try{getProducts();}catch(e){console.error('Products init failed',e)}
+try{loadCandles();}catch(e){console.error('Candles init failed',e)}
+try{loadYearAnalysis();}catch(e){console.error('Year analysis init failed',e)}
+try{loadNews();}catch(e){console.error('News init failed',e)}
+try{$('alertToggle').textContent='Smart alerts ON · Enable phone notifications';$('mayankAlertToggle').textContent='Mayank alerts ON · Enable phone notifications';runMultiTimeframe();runMayankAnalysis();}catch(e){console.error('AI modules init failed',e)}
+setInterval(()=>{if(!document.hidden)scheduleAutoAnalysis()},15000);
 
 /* Liquidity engine: estimates price-action liquidity pools from OHLC candles; it cannot see hidden resting orders. */
 let liquidityLevels=[];
