@@ -226,6 +226,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="muted">Separate Mayank AI and AI Coach setup counts. Times are IST. Setups waiting for entry are not executed trades.</div>
 <div class="row"><div><label>Report date</label><input id="aiTradeDate" type="date"></div><div><label>AI engine</label><select id="aiTradeAgent"><option value="ALL">Both AIs</option><option>Mayank AI</option><option>AI Coach</option></select></div></div>
 <div class="grid" style="margin-top:10px"><div class="card"><h3>BUY setups</h3><div class="value green" id="aiBuyCount">0</div></div><div class="card"><h3>SELL setups</h3><div class="value red" id="aiSellCount">0</div></div><div class="card"><h3>Entry triggered</h3><div class="value" id="aiTriggeredCount">0</div></div><div class="card"><h3>Waiting for entry</h3><div class="value amber" id="aiWaitingCount">0</div></div></div>
+<div class="grid" style="margin-top:10px"><div class="card"><h3>Closed trades</h3><div class="value" id="aiClosedCount">0</div></div><div class="card"><h3>Winning trades</h3><div class="value green" id="aiWins">0</div></div><div class="card"><h3>Losing trades</h3><div class="value red" id="aiLosses">0</div></div><div class="card"><h3>Winning rate</h3><div class="value" id="aiWinRate">—</div><div class="muted">Wins ÷ closed trades</div></div></div>
 <div class="card"><h2>Engine comparison</h2><div id="aiEngineSummary" class="tablewrap muted">No signals yet.</div></div>
 <div class="card"><h2>Signal history · Entry point & time</h2><div id="aiTradeRows" class="tablewrap muted">Signals appear when an engine generates a valid setup.</div></div>
 <div class="actions"><button onclick="renderAiTradeReport()">Refresh report</button><button onclick="exportAiTradeReport()">Export CSV</button></div>
@@ -792,13 +793,27 @@ function recordAiSignal(agent,symbol,side,entry,stop,target,candleTime,triggered
  if(i>=0){r.signalTime=aiTradeRecords[i].signalTime;r.tradeDate=aiTradeRecords[i].tradeDate;if(!triggered&&aiTradeRecords[i].status==='Entry triggered')r.status='Entry triggered';aiTradeRecords[i]=r;}else aiTradeRecords.unshift(r);
  aiTradeRecords=aiTradeRecords.slice(0,5000);localStorage.setItem('deltaCoachAiTrades',JSON.stringify(aiTradeRecords));renderAiTradeReport();
 }
+function closeAiTrade(id){
+ const trade=aiTradeRecords.find(x=>x.id===id);if(!trade||trade.closedAt)return;
+ if(trade.status!=='Entry triggered'){alert('Only entry-triggered trades can be closed and counted in win rate.');return;}
+ const raw=prompt('Enter actual exit price for '+trade.symbol+' '+trade.side+':');
+ if(raw===null)return;const exit=Number(raw);
+ if(!Number.isFinite(exit)||exit<=0){alert('Enter a valid exit price.');return;}
+ const move=(trade.side==='BUY'?exit-trade.entry:trade.entry-exit);
+ trade.exitPrice=exit;trade.closedAt=Date.now();trade.pnlPct=(move/trade.entry)*100;
+ trade.result=move>0?'WIN':move<0?'LOSS':'BREAKEVEN';trade.status='Closed · '+trade.result;
+ localStorage.setItem('deltaCoachAiTrades',JSON.stringify(aiTradeRecords));renderAiTradeReport();
+}
 function renderAiTradeReport(){
  const d=$('aiTradeDate'),a=$('aiTradeAgent');if(!d||!a)return;if(!d.value)d.value=istDateKey();
  const rows=aiTradeRecords.filter(x=>x.tradeDate===d.value&&(a.value==='ALL'||x.agent===a.value));
- const buy=rows.filter(x=>x.side==='BUY').length,sell=rows.filter(x=>x.side==='SELL').length,hit=rows.filter(x=>x.status==='Entry triggered').length;
+ const buy=rows.filter(x=>x.side==='BUY').length,sell=rows.filter(x=>x.side==='SELL').length,hit=rows.filter(x=>x.status==='Entry triggered'||x.closedAt).length;
+ const closed=rows.filter(x=>x.closedAt&&['WIN','LOSS','BREAKEVEN'].includes(x.result));
+ const wins=closed.filter(x=>x.result==='WIN').length,losses=closed.filter(x=>x.result==='LOSS').length;
  $('aiBuyCount').textContent=buy;$('aiSellCount').textContent=sell;$('aiTriggeredCount').textContent=hit;$('aiWaitingCount').textContent=rows.length-hit;
- $('aiEngineSummary').innerHTML='<table><thead><tr><th>AI engine</th><th>BUY</th><th>SELL</th><th>Triggered</th><th>Total</th></tr></thead><tbody>'+['Mayank AI','AI Coach'].filter(x=>a.value==='ALL'||x===a.value).map(name=>{const z=rows.filter(x=>x.agent===name);return '<tr><td>'+name+'</td><td class="green">'+z.filter(x=>x.side==='BUY').length+'</td><td class="red">'+z.filter(x=>x.side==='SELL').length+'</td><td>'+z.filter(x=>x.status==='Entry triggered').length+'</td><td>'+z.length+'</td></tr>';}).join('')+'</tbody></table>';
- $('aiTradeRows').innerHTML=rows.length?'<table><thead><tr><th>Time (IST)</th><th>AI</th><th>Pair</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>Status</th></tr></thead><tbody>'+rows.slice().sort((x,y)=>y.signalTime-x.signalTime).map(x=>'<tr><td>'+new Date(x.signalTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td>'+esc(x.agent)+'</td><td>'+esc(x.symbol)+'</td><td class="'+(x.side==='BUY'?'green':'red')+'">'+x.side+'</td><td>'+n(x.entry)+'</td><td>'+n(x.stop)+'</td><td>'+n(x.target)+'</td><td>'+esc(x.status)+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No valid AI setup for this date and filter.</p>';
+ $('aiClosedCount').textContent=closed.length;$('aiWins').textContent=wins;$('aiLosses').textContent=losses;$('aiWinRate').textContent=closed.length?(wins/closed.length*100).toFixed(1)+'%':'—';
+ $('aiEngineSummary').innerHTML='<table><thead><tr><th>AI engine</th><th>BUY</th><th>SELL</th><th>Triggered</th><th>Closed</th><th>Wins</th><th>Losses</th><th>Win rate</th></tr></thead><tbody>'+['Mayank AI','AI Coach'].filter(x=>a.value==='ALL'||x===a.value).map(name=>{const z=rows.filter(x=>x.agent===name),c=z.filter(x=>x.closedAt&&['WIN','LOSS','BREAKEVEN'].includes(x.result)),w=c.filter(x=>x.result==='WIN').length;return '<tr><td>'+name+'</td><td class="green">'+z.filter(x=>x.side==='BUY').length+'</td><td class="red">'+z.filter(x=>x.side==='SELL').length+'</td><td>'+z.filter(x=>x.status==='Entry triggered'||x.closedAt).length+'</td><td>'+c.length+'</td><td class="green">'+w+'</td><td class="red">'+c.filter(x=>x.result==='LOSS').length+'</td><td>'+(c.length?(w/c.length*100).toFixed(1)+'%':'—')+'</td></tr>';}).join('')+'</tbody></table>';
+ $('aiTradeRows').innerHTML=rows.length?'<table><thead><tr><th>Time (IST)</th><th>AI</th><th>Pair</th><th>Side</th><th>Entry</th><th>Stop</th><th>Target</th><th>Exit</th><th>Result</th><th>Trade outcome</th><th>Action</th></tr></thead><tbody>'+rows.slice().sort((x,y)=>y.signalTime-x.signalTime).map(x=>'<tr><td>'+new Date(x.signalTime).toLocaleTimeString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td>'+esc(x.agent)+'</td><td>'+esc(x.symbol)+'</td><td class="'+(x.side==='BUY'?'green':'red')+'">'+x.side+'</td><td>'+n(x.entry)+'</td><td>'+n(x.stop)+'</td><td>'+n(x.target)+'</td><td>'+(x.exitPrice?n(x.exitPrice):'—')+'</td><td class="'+(x.result==='WIN'?'green':x.result==='LOSS'?'red':'amber')+'">'+(x.result||'—')+'</td><td>'+(x.pnlPct!==undefined?(x.pnlPct>=0?'+':'')+x.pnlPct.toFixed(2)+'%':'—')+'</td><td>'+(x.closedAt?'Closed':x.status==='Entry triggered'?'<button onclick="closeAiTrade(\''+esc(x.id)+'\')">Close trade</button>':'Waiting')+'</td></tr>').join('')+'</tbody></table>':'<p class="muted">No valid AI setup for this date and filter.</p>';
 }
 function exportAiTradeReport(){
  const rows=aiTradeRecords.filter(x=>x.tradeDate===$('aiTradeDate').value&&($('aiTradeAgent').value==='ALL'||x.agent===$('aiTradeAgent').value)),keys=['tradeDate','signalTime','agent','symbol','side','entry','stop','target','status'];
