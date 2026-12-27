@@ -149,6 +149,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="actions"><button class="primary" onclick="runMayankBacktest()">Run Mayank 5m backtest</button></div>
 <div id="mayankBtStatus" class="muted" style="margin-top:8px">No backtest run yet.</div>
 <div class="grid" style="margin-top:10px"><div class="card"><h3>Closed trades</h3><div class="value" id="mayankBtTrades">—</div></div><div class="card"><h3>Win rate</h3><div class="value" id="mayankBtWin">—</div></div><div class="card"><h3>Net return</h3><div class="value" id="mayankBtNet">—</div></div><div class="card"><h3>Profit factor</h3><div class="value" id="mayankBtPF">—</div></div><div class="card"><h3>Max drawdown</h3><div class="value" id="mayankBtDD">—</div></div><div class="card"><h3>BUY trades · win rate</h3><div class="value" id="mayankBtBuy">—</div></div><div class="card"><h3>SELL trades · win rate</h3><div class="value" id="mayankBtSell">—</div></div></div>
+<div class="card"><h3>Backtest rejection analysis</h3><div id="mayankBtDiagnostics" class="muted">Run a backtest to see which filters pass or reject BUY and SELL setups.</div></div>
 <div id="mayankBtLog" class="tablewrap muted">Trade log appears after the backtest.</div>
 <div class="note">Simulation assumptions: entry at the next 5m candle when it crosses the signal trigger; stop-loss checked before target if both occur in one candle; 2-hour time exit; fee and slippage applied to both sides. It does not model funding, spread, liquidation, taxes, partial fills or market impact. Historical look-ahead and execution limitations mean results need independent validation.</div>
 </div>
@@ -755,14 +756,20 @@ async function runMayankBacktest(){
   const rows=Array.from(new Map(all.filter(x=>Number.isFinite(x.close)&&x.close>0).map(x=>[x.time,x])).values()).sort((a,b)=>a.time-b.time).filter(x=>x.time+300<=end);
   if(rows.length<1600)throw Error('Only '+rows.length+' completed candles returned. At least 1,600 are required for meaningful warm-up and testing.');
   const fee=Math.max(0,Number($('mayankBtFee').value)||0)/100,slip=Math.max(0,Number($('mayankBtSlip').value)||0)/100,trades=[];
-  let i=1500,equity=100,peak=100,maxDD=0;
+  let i=1500,equity=100,peak=100,maxDD=0,diagBars=0,diagBuy=Array(8).fill(0),diagSell=Array(8).fill(0),diagReady=0,diagTrigger=0,diagRiskReject=0;
   while(i<rows.length-2){
    const setup=evaluateMayankScalp(rows.slice(0,i+1),null,true);
-   if(!setup.ready||!setup.side||!setup.entry||!setup.stop){i++;continue;}
+   if(!setup.ready){i++;continue;}
+   diagBars++;
+   setup.buyChecks.forEach((v,k)=>{if(v)diagBuy[k]++;});
+   setup.sellChecks.forEach((v,k)=>{if(v)diagSell[k]++;});
+   if(!setup.side||!setup.entry||!setup.stop){i++;continue;}
+   diagReady++;
    const side=setup.side,next=rows[i+1],trigger=setup.entry,hit=side===1?next.high>=trigger:next.low<=trigger;
    if(!hit){i++;continue;}
+   diagTrigger++;
    const entry=side===1?Math.max(trigger,next.open):Math.min(trigger,next.open),risk=Math.abs(entry-setup.stop);
-   if(!(risk>0)||risk>setup.atr*3.5){i++;continue;}
+   if(!(risk>0)||risk>setup.atr*3.5){diagRiskReject++;i++;continue;}
    const target=entry+side*2*risk;let exit=null,result='TIME EXIT',exitIndex=Math.min(rows.length-1,i+25);
    for(let j=i+1;j<=exitIndex;j++){const c=rows[j],slHit=side===1?c.low<=setup.stop:c.high>=setup.stop,tpHit=side===1?c.high>=target:c.low<=target;
     if(slHit){exit=setup.stop;result='LOSS';exitIndex=j;break;}
@@ -780,6 +787,9 @@ async function runMayankBacktest(){
   const rowsHtml=trades.slice(-30).reverse().map(t=>'<tr><td>'+new Date(t.time*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td class="'+(t.side===1?'green':'red')+'">'+(t.side===1?'BUY':'SELL')+'</td><td>'+n(t.entry)+'</td><td>'+n(t.stop)+'</td><td>'+n(t.target)+'</td><td>'+n(t.exit)+'</td><td class="'+(t.pnl>0?'green':t.pnl<0?'red':'amber')+'">'+(t.pnl>=0?'+':'')+t.pnl.toFixed(3)+'%</td></tr>').join('');
   $('mayankBtLog').innerHTML=trades.length?'<div class="tablewrap"><table><thead><tr><th>Time IST</th><th>Side</th><th>Entry</th><th>SL</th><th>2R target</th><th>Exit</th><th>Net %</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>':'No qualifying trades in this period.';
   status.textContent='Completed · '+rows.length+' completed 5m candles · '+days+' days · '+trades.length+' non-overlapping trades. Fees and slippage applied on entry + exit; same-candle SL/TP ambiguity is counted as stop-loss first. Time exit after 2 hours.';
+  const diagNames=['4H + 1H trend alignment','1H trendline respect','15M BOS / CHoCH alignment','15M liquidity-zone context','5M strict sweep + reclaim','5M VWAP side','5M volume confirmation','5M EMA 9/15 + candle pattern'];
+  const pct=(v)=>diagBars?(v/diagBars*100).toFixed(1)+'%':'—';
+  $('mayankBtDiagnostics').innerHTML='<p><b>Evaluated historical bars:</b> '+diagBars+' · <b>Bars with complete BUY/SELL setup:</b> '+diagReady+' · <b>Next-candle trigger crossed:</b> '+diagTrigger+' · <b>Rejected by SL/ATR risk cap:</b> '+diagRiskReject+'</p><div class="tablewrap"><table><thead><tr><th>Filter</th><th>BUY passed</th><th>SELL passed</th></tr></thead><tbody>'+diagNames.map((name,k)=>'<tr><td>'+name+'</td><td>'+diagBuy[k]+' / '+diagBars+' ('+pct(diagBuy[k])+')</td><td>'+diagSell[k]+' / '+diagBars+' ('+pct(diagSell[k])+')</td></tr>').join('')+'</tbody></table></div><p class="muted">Counts show how often each condition passed independently across evaluated bars; conditions can overlap and are not trade counts. They help identify restrictive filters without changing the strategy.</p>';
  }catch(e){status.textContent='Backtest unavailable: '+e.message;}
 }
 function showGlobalSignal(title,body,side){
