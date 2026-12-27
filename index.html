@@ -148,7 +148,7 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="row"><div><label>Lookback days (3–60)</label><input id="mayankBtDays" type="number" min="3" max="60" value="14"></div><div><label>Fee per side (%)</label><input id="mayankBtFee" type="number" min="0" step="0.01" value="0.05"></div><div><label>Slippage per side (%)</label><input id="mayankBtSlip" type="number" min="0" step="0.01" value="0.02"></div></div>
 <div class="actions"><button class="primary" onclick="runMayankBacktest()">Run Mayank 5m backtest</button></div>
 <div id="mayankBtStatus" class="muted" style="margin-top:8px">No backtest run yet.</div>
-<div class="grid" style="margin-top:10px"><div class="card"><h3>Closed trades</h3><div class="value" id="mayankBtTrades">—</div></div><div class="card"><h3>Win rate</h3><div class="value" id="mayankBtWin">—</div></div><div class="card"><h3>Net return</h3><div class="value" id="mayankBtNet">—</div></div><div class="card"><h3>Profit factor</h3><div class="value" id="mayankBtPF">—</div></div><div class="card"><h3>Max drawdown</h3><div class="value" id="mayankBtDD">—</div></div></div>
+<div class="grid" style="margin-top:10px"><div class="card"><h3>Closed trades</h3><div class="value" id="mayankBtTrades">—</div></div><div class="card"><h3>Win rate</h3><div class="value" id="mayankBtWin">—</div></div><div class="card"><h3>Net return</h3><div class="value" id="mayankBtNet">—</div></div><div class="card"><h3>Profit factor</h3><div class="value" id="mayankBtPF">—</div></div><div class="card"><h3>Max drawdown</h3><div class="value" id="mayankBtDD">—</div></div><div class="card"><h3>BUY trades · win rate</h3><div class="value" id="mayankBtBuy">—</div></div><div class="card"><h3>SELL trades · win rate</h3><div class="value" id="mayankBtSell">—</div></div></div>
 <div id="mayankBtLog" class="tablewrap muted">Trade log appears after the backtest.</div>
 <div class="note">Simulation assumptions: entry at the next 5m candle when it crosses the signal trigger; stop-loss checked before target if both occur in one candle; 2-hour time exit; fee and slippage applied to both sides. It does not model funding, spread, liquidation, taxes, partial fills or market impact. Historical look-ahead and execution limitations mean results need independent validation.</div>
 </div>
@@ -657,7 +657,7 @@ function mayankVolumeConfirmed(rows){
 }
 function evaluateMayankScalp(rows,livePrice){
  if(!rows||rows.length<80)return {ready:false,reason:'Need at least 80 completed 5m candles.'};
- const m5=rows.slice(-900),m15=mayankAggregate(m5,15),h1=mayankAggregate(m5,60),h4=mayankAggregate(m5,240);
+ const m5=rows.slice(-900),endTime=m5.at(-1).time+300,m15=mayankAggregate(m5,15).filter(x=>x.time+900<=endTime),h1=mayankAggregate(m5,60).filter(x=>x.time+3600<=endTime),h4=mayankAggregate(m5,240).filter(x=>x.time+14400<=endTime);
  if(m15.length<30||h1.length<20||h4.length<12)return {ready:false,reason:'Waiting for enough aggregated 15m / 1H / 4H history.'};
  const s15=mayankStructure(m15),s1=mayankStructure(h1),s4=mayankStructure(h4),last=m5.at(-1),closes=m5.map(x=>x.close);
  const e9=ema(closes,9),e15=ema(closes,15),prior9=ema(closes.slice(0,-4),9),prior15=ema(closes.slice(0,-4),15),atr=atrValue(m5,14)||0;
@@ -759,9 +759,9 @@ async function runMayankBacktest(){
    trades.push({side,entry,stop:setup.stop,target,exit,pnl,result,time:next.time});
    i=exitIndex+1;
   }
-  const wins=trades.filter(x=>x.pnl>0).length,losses=trades.filter(x=>x.pnl<0).length,winRate=trades.length?wins/trades.length*100:0;
+  const wins=trades.filter(x=>x.pnl>0).length,losses=trades.filter(x=>x.pnl<0).length,winRate=trades.length?wins/trades.length*100:0,buyTrades=trades.filter(x=>x.side===1),sellTrades=trades.filter(x=>x.side===-1),buyWin=buyTrades.length?buyTrades.filter(x=>x.pnl>0).length/buyTrades.length*100:0,sellWin=sellTrades.length?sellTrades.filter(x=>x.pnl>0).length/sellTrades.length*100:0;
   const grossWin=trades.filter(x=>x.pnl>0).reduce((s,x)=>s+x.pnl,0),grossLoss=Math.abs(trades.filter(x=>x.pnl<0).reduce((s,x)=>s+x.pnl,0)),pf=grossLoss?grossWin/grossLoss:grossWin?Infinity:0;
-  $('mayankBtTrades').textContent=trades.length;$('mayankBtWin').textContent=trades.length?winRate.toFixed(1)+'%':'—';$('mayankBtNet').textContent=(equity-100>=0?'+':'')+(equity-100).toFixed(2)+'%';$('mayankBtPF').textContent=Number.isFinite(pf)?pf.toFixed(2):'∞';$('mayankBtDD').textContent=maxDD.toFixed(2)+'%';
+  $('mayankBtTrades').textContent=trades.length;$('mayankBtWin').textContent=trades.length?winRate.toFixed(1)+'%':'—';$('mayankBtNet').textContent=(equity-100>=0?'+':'')+(equity-100).toFixed(2)+'%';$('mayankBtPF').textContent=Number.isFinite(pf)?pf.toFixed(2):'∞';$('mayankBtDD').textContent=maxDD.toFixed(2)+'%';$('mayankBtBuy').textContent=buyTrades.length+' · '+(buyTrades.length?buyWin.toFixed(1)+'%':'—');$('mayankBtSell').textContent=sellTrades.length+' · '+(sellTrades.length?sellWin.toFixed(1)+'%':'—');
   const rowsHtml=trades.slice(-30).reverse().map(t=>'<tr><td>'+new Date(t.time*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td class="'+(t.side===1?'green':'red')+'">'+(t.side===1?'BUY':'SELL')+'</td><td>'+n(t.entry)+'</td><td>'+n(t.stop)+'</td><td>'+n(t.target)+'</td><td>'+n(t.exit)+'</td><td class="'+(t.pnl>0?'green':t.pnl<0?'red':'amber')+'">'+(t.pnl>=0?'+':'')+t.pnl.toFixed(3)+'%</td></tr>').join('');
   $('mayankBtLog').innerHTML=trades.length?'<div class="tablewrap"><table><thead><tr><th>Time IST</th><th>Side</th><th>Entry</th><th>SL</th><th>2R target</th><th>Exit</th><th>Net %</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>':'No qualifying trades in this period.';
   status.textContent='Completed · '+rows.length+' completed 5m candles · '+days+' days · '+trades.length+' non-overlapping trades. Fees and slippage applied on entry + exit; same-candle SL/TP ambiguity is counted as stop-loss first. Time exit after 2 hours.';
