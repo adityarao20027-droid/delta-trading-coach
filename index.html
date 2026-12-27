@@ -655,7 +655,7 @@ function mayankVolumeConfirmed(rows){
  const sample=rows.slice(-21,-1),avg=sample.reduce((s,x)=>s+(Number(x.volume)||0),0)/sample.length,last=Number(rows.at(-1).volume)||0;
  return avg>0&&last>=avg*1.2;
 }
-function evaluateMayankScalp(rows,livePrice){
+function evaluateMayankScalp(rows,livePrice,historical=false){
  if(!rows||rows.length<80)return {ready:false,reason:'Need at least 80 completed 5m candles.'};
  const m5=rows.slice(-900),endTime=m5.at(-1).time+300,m15=mayankAggregate(m5,15).filter(x=>x.time+900<=endTime),h1=mayankAggregate(m5,60).filter(x=>x.time+3600<=endTime),h4=mayankAggregate(m5,240).filter(x=>x.time+14400<=endTime);
  if(m15.length<30||h1.length<20||h4.length<12)return {ready:false,reason:'Waiting for enough aggregated 15m / 1H / 4H history.'};
@@ -672,7 +672,7 @@ function evaluateMayankScalp(rows,livePrice){
  const bearSweep=!!priorHigh&&last.high>priorHigh.price&&last.close<priorHigh.price&&last.close<last.open;
  const vwap=mayankSessionVWAP(m5),vwapBuy=vwap!==null&&last.close>vwap,vwapSell=vwap!==null&&last.close<vwap;
  const volumeOK=mayankVolumeConfirmed(m5),patternBuy=mayankPattern(m5,1),patternSell=mayankPattern(m5,-1);
- const candleFresh=Math.floor(Date.now()/1000)-last.time<=900;
+ const candleFresh=historical||Math.floor(Date.now()/1000)-last.time<=900;
  const buyChecks=[buyHTF,buy15,near15Low||s15.bullSweep,bullSweep,vwapBuy,volumeOK,up&&patternBuy];
  const sellChecks=[sellHTF,sell15,near15High||s15.bearSweep,bearSweep,vwapSell,volumeOK,down&&patternSell];
  const buyScore=buyChecks.filter(Boolean).length,sellScore=sellChecks.filter(Boolean).length;
@@ -742,7 +742,7 @@ async function runMayankBacktest(){
   const fee=Math.max(0,Number($('mayankBtFee').value)||0)/100,slip=Math.max(0,Number($('mayankBtSlip').value)||0)/100,trades=[];
   let i=1500,equity=100,peak=100,maxDD=0;
   while(i<rows.length-2){
-   const setup=evaluateMayankScalp(rows.slice(0,i+1),null);
+   const setup=evaluateMayankScalp(rows.slice(0,i+1),null,true);
    if(!setup.ready||!setup.side||!setup.entry||!setup.stop){i++;continue;}
    const side=setup.side,next=rows[i+1],trigger=setup.entry,hit=side===1?next.high>=trigger:next.low<=trigger;
    if(!hit){i++;continue;}
