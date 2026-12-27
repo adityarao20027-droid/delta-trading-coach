@@ -709,7 +709,7 @@ async function runMayankAnalysis(){
   const list=Array.isArray(ticker?.result)?ticker.result:[ticker?.result||ticker?.data||ticker],t=list.find(x=>(x?.symbol||x?.s||x?.sy)===symbol)||list[0],live=Number(t?.last_price??t?.close??t?.mark_price??t?.spot_price);
   const x=evaluateMayankScalp(m5,Number.isFinite(live)&&live>0?live:null);if(!x.ready)throw Error(x.reason);
   const side=x.side,score=Math.max(x.buyScore,x.sellScore),scoreSide=x.buyScore>x.sellScore?1:x.sellScore>x.buyScore?-1:0,signal=x.signal;
-  $('mayankScore').textContent=x.buyScore+' BUY / '+x.sellScore+' SELL · /7';
+  $('mayankScore').textContent=x.buyScore+' BUY / '+x.sellScore+' SELL · /8';
   $('mayankScore').className='value '+(scoreSide===1?'green':scoreSide===-1?'red':'amber');
   $('mayankScoreLabel').textContent='Separate directional confluence · '+(scoreSide===1?'BUY':scoreSide===-1?'SELL':'WAIT')+' · not win probability';
   $('mayankDecision').textContent=signal;$('mayankDecision').className='value '+(side===1?'green':side===-1?'red':'amber');
@@ -717,8 +717,8 @@ async function runMayankAnalysis(){
   $('mayankPrice').textContent=Number.isFinite(live)?n(live):n(x.last.close);
   $('mayankEntry').textContent=x.entry?n(x.entry):'—';$('mayankStop').textContent=x.stop?n(x.stop):'—';$('mayankTarget').textContent=x.target?n(x.target)+' (2R) · '+n(x.target3)+' (3R)':'—';$('mayankRisk').textContent=x.risk?n(x.risk):'—';
   $('mayankIndicator').innerHTML='4H: <b>'+x.s4.bias+'</b> · '+x.s4.event+'<br>1H: <b>'+x.s1.bias+'</b> · '+x.s1.event+' · trendline '+(x.trendlineBuy?'bullish support respected':x.trendlineSell?'bearish resistance respected':'not confirmed')+'<br>15M: <b>'+x.s15.bias+'</b> · <b>'+x.s15.event+'</b> · '+(x.s15.sequence||'Structure developing')+'<br>15M liquidity swing low / high: <b>'+n(x.s15.low)+' / '+n(x.s15.high)+'</b> · price near '+(x.near15Low?'15M support':x.near15High?'15M resistance':'neither 15M swing zone')+'<br>5M EMA 9 / 15: <b>'+n(x.e9)+' / '+n(x.e15)+'</b> · ATR 14: '+n(x.atr)+'<br>Session VWAP: <b>'+(x.vwap?n(x.vwap):'Unavailable · volume required')+'</b> · 5M volume: <b>'+(x.volumeOK?'Confirmed ≥1.2×':'Not confirmed')+'</b><br>5M sweep: '+(x.bullSweep?'Sell-side sweep + bullish reclaim':x.bearSweep?'Buy-side sweep + bearish rejection':'No qualifying sweep')+' · candle '+new Date(x.last.time*1000).toLocaleString();
-  const state=v=>v<=1?'Insufficient conditions':v<=3?'Setup developing':v===4?'Moderate confluence':v===5?'Stronger confluence':'High confluence';
-  const panel=(name,checks,cls)=>'<div class="card"><h3 class="'+cls+'">'+name+' · '+checks.filter(Boolean).length+'/7 · '+state(checks.filter(Boolean).length)+'</h3>'+x.labels.map((label,i)=>mayankCheckRow(label,checks[i])).join('')+'</div>';
+  const state=v=>v<=1?'Insufficient conditions':v<=3?'Setup developing':v<=5?'Moderate confluence':v<=7?'Stronger confluence':'All 8 conditions confirmed';
+  const panel=(name,checks,cls)=>'<div class="card"><h3 class="'+cls+'">'+name+' · '+checks.filter(Boolean).length+'/8 · '+state(checks.filter(Boolean).length)+'</h3>'+x.labels.map((label,i)=>mayankCheckRow(label,checks[i])).join('')+'</div>';
   $('mayankChecklist').innerHTML=panel('BUY',x.buyChecks,'green')+panel('SELL',x.sellChecks,'red');
   const fomo=side&&x.triggered&&Math.abs(live-x.entry)>x.atr*.75;
   $('mayankPsychology').textContent=!side?'Discipline: WAIT. No trade without aligned 4H/1H direction, 15M structure, a confirmed 5M sweep, VWAP and volume.':fomo?'FOMO warning: price is more than 0.75 ATR beyond the trigger. Do not chase.':x.triggered?'Entry trigger crossed. Respect the structural stop; do not widen risk or add impulsively.':'Patience: setup is valid but wait for the live 5M signal-candle break.';
@@ -728,8 +728,8 @@ async function runMayankAnalysis(){
   const trigText=side?(side===1?'Live price must break the sweep candle high':'Live price must break the sweep candle low'):'No valid trigger';
   $('mayankTradePlan').innerHTML='<b>'+finalState+'</b><div class="feedrow"><span>4H / 1H bias</span><b>'+x.s4.bias+' / '+x.s1.bias+'</b></div><div class="feedrow"><span>15M BOS / CHoCH</span><b>'+x.s15.event+'</b></div><div class="feedrow"><span>Entry trigger</span><b>'+trigText+'</b></div><div class="feedrow"><span>Entry / structural SL</span><b>'+(x.entry?n(x.entry)+' / '+n(x.stop):'—')+'</b></div><div class="feedrow"><span>Target · 2R</span><b>'+(x.target?n(x.target):'—')+'</b></div><div class="feedrow"><span>VWAP / volume</span><b>'+(x.vwap?n(x.vwap):'N/A')+' / '+(x.volumeOK?'PASS':'WAIT')+'</b></div><div class="muted">Completed 5m candle: '+new Date(x.last.time*1000).toLocaleString()+' · Live quote: '+(Number.isFinite(live)?'received':'unavailable')+' · No automatic orders.</div>';
   let dailyRows=[];try{dailyRows=await getLiquidityDaily(symbol);}catch(e){console.warn('Daily liquidity levels unavailable',e);}
-  renderLiquidity('mayankLiquidity',x.m5,dailyRows);
-  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · 4H / 1H / 15M / 5M scalping engine · 7 checks per side · analysis only';
+  renderLiquidity('mayankLiquidity',x.rows,dailyRows);
+  $('mayankStatus').textContent='Updated '+new Date().toLocaleTimeString()+' · '+symbol+' · 4H / 1H / 15M / 5M scalping engine · 8 checks per side · analysis only';
   if(side)recordAiSignal('Mayank AI',symbol,side,x.entry,x.stop,x.target,x.last.time,x.triggered);
   if(side&&x.triggered&&Number.isFinite(live)&&x.candleFresh&&!fomo&&mayankAlerts){const key=symbol+'|'+signal+'|'+x.last.time;if(key!==mayankLastAlert){mayankLastAlert=key;const msg='Entry '+n(x.entry)+' · Structural SL '+n(x.stop)+' · 2R target '+n(x.target);showGlobalSignal('MAYANK '+signal,symbol+' · '+msg,side);sendMayankAlert(signal+' · '+symbol,msg);}}
   if(side&&!x.triggered)showGlobalSignal('MAYANK '+signal+' SETUP',symbol+' · waiting for 5m sweep-candle break at '+n(x.entry),side);
