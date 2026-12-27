@@ -742,7 +742,7 @@ async function runMayankBacktest(){
  ['mayankBtTrades','mayankBtWin','mayankBtNet','mayankBtPF','mayankBtDD'].forEach(id=>$(id).textContent='—');
  try{
   const symbol=$('symbol').value.trim().toUpperCase()||current,days=Math.max(3,Math.min(60,Number($('mayankBtDays').value)||14));
-  const end=Math.floor(Date.now()/300)*300,start=end-days*86400,step=500*300,all=[];
+  const end=Math.floor(Date.now()/1000/300)*300,start=end-days*86400,step=500*300,all=[];
   for(let from=start;from<end;from+=step){
    const to=Math.min(end,from+step),r=await fetch('/api/candles?symbol='+encodeURIComponent(symbol)+'&resolution=5m&start='+from+'&end='+to,{cache:'no-store'});
    const d=await r.json();if(!r.ok)throw Error(d.detail||'Historical candle request failed');
