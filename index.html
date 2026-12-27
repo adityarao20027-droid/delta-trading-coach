@@ -154,6 +154,24 @@ footer{text-align:center;color:var(--muted);font-size:10px;padding:16px}
 <div class="note">Simulation assumptions: entry at the next 5m candle when it crosses the signal trigger; stop-loss checked before target if both occur in one candle; 2-hour time exit; fee and slippage applied to both sides. It does not model funding, spread, liquidation, taxes, partial fills or market impact. Historical look-ahead and execution limitations mean results need independent validation.</div>
 </div>
 
+<div class="card" style="border-color:#8a6a35">
+<h2>Experimental Mode · Trend Pullback + Liquidity Sweep</h2>
+<div class="muted">Separate BTC scalping model. Original Mayank AI remains unchanged. Setup A: 4H/1H trend + 15M EMA pullback + 5M confirmation. Setup B: liquidity sweep + reclaim + 5M structure confirmation. Experimental live analysis only; not yet validated for profitability.</div>
+<div class="actions"><button class="primary" onclick="runMayankExperimental()">Analyze Experimental setup</button></div>
+<div id="mayankExpStatus" class="muted" style="margin-top:8px">Not analyzed yet. Select BTCUSD for this BTC-focused model.</div>
+<div class="grid" style="margin-top:10px">
+<div class="card"><h3>Experimental decision</h3><div class="value amber" id="mayankExpDecision">WAIT</div><div class="muted" id="mayankExpType">No setup evaluated</div></div>
+<div class="card"><h3>Trend pullback score</h3><div class="value" id="mayankExpTrendScore">— / 5</div></div>
+<div class="card"><h3>Liquidity sweep score</h3><div class="value" id="mayankExpSweepScore">— / 5</div></div>
+<div class="card"><h3>Live / last price</h3><div class="value" id="mayankExpPrice">—</div></div>
+<div class="card"><h3>Entry trigger</h3><div class="value" id="mayankExpEntry">—</div></div>
+<div class="card"><h3>Structural stop-loss</h3><div class="value" id="mayankExpStop">—</div></div>
+<div class="card"><h3>Target · 1:1.5 RR</h3><div class="value" id="mayankExpTarget">—</div></div>
+</div>
+<div class="card"><h2>Setup diagnostics</h2><div id="mayankExpChecks" class="muted">Run analysis to see the independent setup filters.</div></div>
+<div class="note">The 2–4 opportunities/day and 60% win-rate figures are goals to test, not promises. This mode does not place orders or alter the original strategy. Do not use it for live trades until a separate historical backtest with fees, slippage, funding and out-of-sample validation is completed.</div>
+</div>
+
 
 </section>
 <section class="tab" id="watch">
@@ -688,6 +706,75 @@ function evaluateMayankScalp(rows,livePrice,historical=false){
  const triggered=!!side&&Number.isFinite(Number(livePrice))&&(side===1?Number(livePrice)>=entry:Number(livePrice)<=entry);
  return {ready:true,rows:m5,h1,h4,s1,s4,s5,last,atr,fast,slow,up,down,sep,bull,bear,buyChecks:bc,sellChecks:sc,buyScore:bn,sellScore:sn,side,entry,stop,target,risk,triggered,livePrice,candleFresh,signal:side?(side===1?(triggered?'BUY':'BUY SETUP'):(triggered?'SELL':'SELL SETUP')):'WAIT'};
 }
+
+let mayankExpBusy=false;
+function mayankExpRow(label,ok){return '<div class="feedrow"><span>'+label+'</span><b class="'+(ok?'green':'muted')+'">'+(ok?'✓ PASS':'— WAIT')+'</b></div>';}
+async function runMayankExperimental(){
+ if(mayankExpBusy)return;
+ mayankExpBusy=true;
+ const put=(id,value)=>{const el=$(id);if(el)el.textContent=value;};
+ const html=(id,value)=>{const el=$(id);if(el)el.innerHTML=value;};
+ put('mayankExpStatus','Loading completed 4H, 1H, 15M and 5M candles…');
+ try{
+  const symbol=$('symbol').value.trim().toUpperCase()||current;
+  if(symbol!=='BTCUSD')throw Error('Experimental Mode is currently BTCUSD-only. Select BTCUSD in the contract selector.');
+  const [a,b,c,d]=await Promise.all([fetchFrame(symbol,'5m',360),fetchFrame(symbol,'15m',180),fetchFrame(symbol,'1h',120),fetchFrame(symbol,'4h',90)]);
+  const now=Math.floor(Date.now()/1000),m5=a.filter(x=>x.time+300<=now),m15=b.filter(x=>x.time+900<=now),h1=c.filter(x=>x.time+3600<=now),h4=d.filter(x=>x.time+14400<=now);
+  if(m5.length<80||m15.length<35||h1.length<30||h4.length<20)throw Error('Insufficient completed candles. Need more 5M/15M/1H/4H history.');
+  const last=m5.at(-1),last15=m15.at(-1),atr5=atrValue(m5,14)||0,atr15=atrValue(m15,14)||0;
+  const s4=mayankStructure(h4),s1=mayankStructure(h1),s15=mayankStructure(m15),s5=mayankStructure(m5);
+  const c15=m15.map(x=>x.close),e20=ema(c15,20),e50=ema(c15,50),c5=m5.map(x=>x.close),e9=ema(c5,9),e15=ema(c5,15);
+  const bull=mayankPattern(m5,1),bear=mayankPattern(m5,-1),volOK=mayankVolumeConfirmed(m5);
+  const htfBuy=s4.bias==='Bullish'&&s1.bias==='Bullish',htfSell=s4.bias==='Bearish'&&s1.bias==='Bearish';
+  const structureBuy=s15.bias==='Bullish'&&!s15.bearSweep,structureSell=s15.bias==='Bearish'&&!s15.bullSweep;
+  const pullBuy=atr15>0&&last15.low<=Math.max(e20,e50)+atr15*.35&&last15.close>=e50;
+  const pullSell=atr15>0&&last15.high>=Math.min(e20,e50)-atr15*.35&&last15.close<=e50;
+  const momBuy=e9>e15&&last.close>e9,momSell=e9<e15&&last.close<e9;
+  const trendBuy=[htfBuy,structureBuy,pullBuy,momBuy,bull.ok&&s5.bias!=='Bearish'];
+  const trendSell=[htfSell,structureSell,pullSell,momSell,bear.ok&&s5.bias!=='Bullish'];
+  const sweepBuy=s15.bullSweep||s5.bullSweep,sweepSell=s15.bearSweep||s5.bearSweep;
+  const confirmBuy=bull.ok&&last.close>e9,confirmSell=bear.ok&&last.close<e9;
+  const bosBuy=s5.bias==='Bullish'||String(s5.event).includes('Bullish');
+  const bosSell=s5.bias==='Bearish'||String(s5.event).includes('Bearish');
+  const sweepBuyChecks=[sweepBuy,confirmBuy,bosBuy,momBuy,volOK];
+  const sweepSellChecks=[sweepSell,confirmSell,bosSell,momSell,volOK];
+  const count=x=>x.filter(Boolean).length;
+  const candidates=[];
+  if(count(trendBuy)>=4&&htfBuy&&structureBuy)candidates.push({side:1,type:'TREND PULLBACK',score:count(trendBuy),checks:trendBuy,reason:'4H/1H bullish alignment with 15M pullback and 5M confirmation'});
+  if(count(trendSell)>=4&&htfSell&&structureSell)candidates.push({side:-1,type:'TREND PULLBACK',score:count(trendSell),checks:trendSell,reason:'4H/1H bearish alignment with 15M pullback and 5M confirmation'});
+  if(count(sweepBuyChecks)>=4&&sweepBuy&&confirmBuy&&bosBuy)candidates.push({side:1,type:'LIQUIDITY SWEEP',score:count(sweepBuyChecks),checks:sweepBuyChecks,reason:'Sell-side liquidity sweep, reclaim and bullish 5M structure confirmation'});
+  if(count(sweepSellChecks)>=4&&sweepSell&&confirmSell&&bosSell)candidates.push({side:-1,type:'LIQUIDITY SWEEP',score:count(sweepSellChecks),checks:sweepSellChecks,reason:'Buy-side liquidity sweep, rejection and bearish 5M structure confirmation'});
+  let live=last.close,liveOK=false;
+  try{const r=await fetch('/api/tickers?symbol='+encodeURIComponent(symbol),{cache:'no-store'});if(!r.ok)throw Error('Ticker unavailable');const z=await r.json(),arr=Array.isArray(z.result)?z.result:[z.result||z],t=arr.find(x=>(x.symbol||x.s||x.sy)===symbol)||arr[0],v=Number(t?.last_price??t?.close??t?.mark_price??t?.spot_price);if(Number.isFinite(v)&&v>0){live=v;liveOK=true;}}catch(e){}
+  const fresh=now-last.time<=900;
+  candidates.sort((x,y)=>y.score-x.score);
+  let chosen=candidates.length&&(!candidates[1]||candidates[0].score>candidates[1].score)?candidates[0]:null;
+  let entry=null,stop=null,target=null,triggered=false,decision='WAIT';
+  if(chosen&&fresh&&atr5>0){
+   const side=chosen.side;entry=side===1?last.high:last.low;
+   stop=side===1?Math.min(last.low,Number.isFinite(s5.low)?s5.low:last.low)-atr5*.15:Math.max(last.high,Number.isFinite(s5.high)?s5.high:last.high)+atr5*.15;
+   const risk=Math.abs(entry-stop);
+   if(!(risk>0)||risk>atr5*3.5){chosen=null;entry=stop=null;}
+   else{target=entry+side*1.5*risk;triggered=liveOK&&(side===1?live>=entry:live<=entry);decision=side===1?(triggered?'BUY TRIGGERED':'BUY SETUP'):(triggered?'SELL TRIGGERED':'SELL SETUP');}
+  }else chosen=null;
+  const trendBest=Math.max(count(trendBuy),count(trendSell)),sweepBest=Math.max(count(sweepBuyChecks),count(sweepSellChecks));
+  put('mayankExpTrendScore',trendBest+' / 5');put('mayankExpSweepScore',sweepBest+' / 5');put('mayankExpPrice',Number(live).toLocaleString('en-US',{maximumFractionDigits:2}));
+  put('mayankExpDecision',decision);put('mayankExpDecision',''+decision);
+  const dec=$('mayankExpDecision');if(dec)dec.className='value '+(decision.startsWith('BUY')?'green':decision.startsWith('SELL')?'red':'amber');
+  put('mayankExpType',chosen?chosen.type+' · '+chosen.reason:'No setup passed the mandatory filters; WAIT.');
+  put('mayankExpEntry',entry===null?'—':entry.toFixed(2));put('mayankExpStop',stop===null?'—':stop.toFixed(2));put('mayankExpTarget',target===null?'—':target.toFixed(2));
+  const labels=['4H + 1H trend aligned','15M structure aligned','15M pullback near EMA20/50','5M EMA9/15 momentum','5M candle confirmation','Liquidity sweep detected','Reclaim / rejection candle','5M BOS / CHoCH confirmation','5M volume at least 1.2× recent average'];
+  const chosenChecks=chosen?chosen.checks:null;
+  const detail=chosen?chosenChecks.map((v,i)=>mayankExpRow(labels[chosen.type==='TREND PULLBACK'?i:(i+5)],v)).join(''):'<div class="feedrow"><span>Trend BUY</span><b>'+count(trendBuy)+'/5</b></div>'+trendBuy.map((v,i)=>mayankExpRow(labels[i],v)).join('')+'<div class="feedrow"><span>Trend SELL</span><b>'+count(trendSell)+'/5</b></div>'+trendSell.map((v,i)=>mayankExpRow(labels[i],v)).join('')+'<div class="feedrow"><span>Sweep BUY</span><b>'+count(sweepBuyChecks)+'/5</b></div>'+sweepBuyChecks.map((v,i)=>mayankExpRow(labels[i+5],v)).join('')+'<div class="feedrow"><span>Sweep SELL</span><b>'+count(sweepSellChecks)+'/5</b></div>'+sweepSellChecks.map((v,i)=>mayankExpRow(labels[i+5],v)).join('');
+  html('mayankExpChecks',detail);
+  put('mayankExpStatus','Updated '+new Date().toLocaleTimeString()+' · completed 5M/15M/1H/4H candles · '+(fresh?'fresh 5M candle':'stale 5M candle')+' · '+(liveOK?'live ticker available':'live ticker unavailable; no trigger confirmation')+' · no historical validation yet.');
+ }catch(e){
+  put('mayankExpStatus','Analysis unavailable: '+e.message);
+  put('mayankExpDecision','WAIT');put('mayankExpType','Data incomplete or unsupported contract.');
+  put('mayankExpEntry','—');put('mayankExpStop','—');put('mayankExpTarget','—');
+ }finally{mayankExpBusy=false;}
+}
+
 async function runMayankAnalysis(){
  if(mayankBusy)return;mayankBusy=true;$('mayankStatus').textContent='Loading completed 4H, 1H and 5m candles…';
  try{
