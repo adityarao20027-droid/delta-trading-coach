@@ -756,18 +756,23 @@ async function runMayankBacktest(){
   const rows=Array.from(new Map(all.filter(x=>Number.isFinite(x.close)&&x.close>0).map(x=>[x.time,x])).values()).sort((a,b)=>a.time-b.time).filter(x=>x.time+300<=end);
   if(rows.length<1600)throw Error('Only '+rows.length+' completed candles returned. At least 1,600 are required for meaningful warm-up and testing.');
   const fee=Math.max(0,Number($('mayankBtFee').value)||0)/100,slip=Math.max(0,Number($('mayankBtSlip').value)||0)/100,trades=[];
-  let i=1500,equity=100,peak=100,maxDD=0,diagBars=0,diagBuy=Array(8).fill(0),diagSell=Array(8).fill(0),diagReady=0,diagTrigger=0,diagRiskReject=0;
+  let i=1500,equity=100,peak=100,maxDD=0,diagBars=0,diagBuy=Array(8).fill(0),diagSell=Array(8).fill(0),diagReady=0,diagTrigger=0,diagRiskReject=0,diagBuyHard=0,diagSellHard=0,diagBuyBlocked=Array(7).fill(0),diagSellBlocked=Array(7).fill(0),diagBuyTrigger=0,diagSellTrigger=0;
   while(i<rows.length-2){
    const setup=evaluateMayankScalp(rows.slice(0,i+1),null,true);
    if(!setup.ready){i++;continue;}
    diagBars++;
    setup.buyChecks.forEach((v,k)=>{if(v)diagBuy[k]++;});
    setup.sellChecks.forEach((v,k)=>{if(v)diagSell[k]++;});
+   const buyGate=[0,1,2,4,5,6,7],sellGate=[0,1,2,4,5,6,7];
+   buyGate.forEach((k,j)=>{if(!setup.buyChecks[k])diagBuyBlocked[j]++;});
+   sellGate.forEach((k,j)=>{if(!setup.sellChecks[k])diagSellBlocked[j]++;});
+   const buyAll=buyGate.every(k=>setup.buyChecks[k]),sellAll=sellGate.every(k=>setup.sellChecks[k]);
+   if(buyAll)diagBuyHard++;if(sellAll)diagSellHard++;
    if(!setup.side||!setup.entry||!setup.stop){i++;continue;}
    diagReady++;
    const side=setup.side,next=rows[i+1],trigger=setup.entry,hit=side===1?next.high>=trigger:next.low<=trigger;
    if(!hit){i++;continue;}
-   diagTrigger++;
+   diagTrigger++;if(side===1)diagBuyTrigger++;else diagSellTrigger++;
    const entry=side===1?Math.max(trigger,next.open):Math.min(trigger,next.open),risk=Math.abs(entry-setup.stop);
    if(!(risk>0)||risk>setup.atr*3.5){diagRiskReject++;i++;continue;}
    const target=entry+side*2*risk;let exit=null,result='TIME EXIT',exitIndex=Math.min(rows.length-1,i+25);
@@ -787,9 +792,10 @@ async function runMayankBacktest(){
   const rowsHtml=trades.slice(-30).reverse().map(t=>'<tr><td>'+new Date(t.time*1000).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})+'</td><td class="'+(t.side===1?'green':'red')+'">'+(t.side===1?'BUY':'SELL')+'</td><td>'+n(t.entry)+'</td><td>'+n(t.stop)+'</td><td>'+n(t.target)+'</td><td>'+n(t.exit)+'</td><td class="'+(t.pnl>0?'green':t.pnl<0?'red':'amber')+'">'+(t.pnl>=0?'+':'')+t.pnl.toFixed(3)+'%</td></tr>').join('');
   $('mayankBtLog').innerHTML=trades.length?'<div class="tablewrap"><table><thead><tr><th>Time IST</th><th>Side</th><th>Entry</th><th>SL</th><th>2R target</th><th>Exit</th><th>Net %</th></tr></thead><tbody>'+rowsHtml+'</tbody></table></div>':'No qualifying trades in this period.';
   status.textContent='Completed · '+rows.length+' completed 5m candles · '+days+' days · '+trades.length+' non-overlapping trades. Fees and slippage applied on entry + exit; same-candle SL/TP ambiguity is counted as stop-loss first. Time exit after 2 hours.';
-  const diagNames=['4H + 1H trend alignment','1H trendline respect','15M BOS / CHoCH alignment','15M liquidity-zone context','5M strict sweep + reclaim','5M VWAP side','5M volume confirmation','5M EMA 9/15 + candle pattern'];
+  const diagNames=['4H + 1H trend alignment','1H trendline respect','15M BOS / CHoCH alignment','5M strict sweep + reclaim','5M VWAP side','5M volume confirmation','5M EMA 9/15 + candle pattern'];
   const pct=(v)=>diagBars?(v/diagBars*100).toFixed(1)+'%':'—';
-  $('mayankBtDiagnostics').innerHTML='<p><b>Evaluated historical bars:</b> '+diagBars+' · <b>Bars with complete BUY/SELL setup:</b> '+diagReady+' · <b>Next-candle trigger crossed:</b> '+diagTrigger+' · <b>Rejected by SL/ATR risk cap:</b> '+diagRiskReject+'</p><div class="tablewrap"><table><thead><tr><th>Filter</th><th>BUY passed</th><th>SELL passed</th></tr></thead><tbody>'+diagNames.map((name,k)=>'<tr><td>'+name+'</td><td>'+diagBuy[k]+' / '+diagBars+' ('+pct(diagBuy[k])+')</td><td>'+diagSell[k]+' / '+diagBars+' ('+pct(diagSell[k])+')</td></tr>').join('')+'</tbody></table></div><p class="muted">Counts show how often each condition passed independently across evaluated bars; conditions can overlap and are not trade counts. They help identify restrictive filters without changing the strategy.</p>';
+  const blockedHtml=(name,buy,sell)=>'<div class="feedrow"><span>'+name+'</span><b>BUY '+buy+' ('+pct(buy)+') · SELL '+sell+' ('+pct(sell)+')</b></div>';
+  $('mayankBtDiagnostics').innerHTML='<p><b>Evaluated historical bars:</b> '+diagBars+' · <b>BUY all mandatory gates:</b> '+diagBuyHard+' ('+pct(diagBuyHard)+') · <b>SELL all mandatory gates:</b> '+diagSellHard+' ('+pct(diagSellHard)+')</p><p><b>Valid setups selected by engine:</b> '+diagReady+' · <b>Next-candle triggers:</b> '+diagTrigger+' (BUY '+diagBuyTrigger+' / SELL '+diagSellTrigger+') · <b>Rejected by SL/ATR risk cap:</b> '+diagRiskReject+'</p><h4>Most frequently failed mandatory gates</h4>'+diagNames.map((name,j)=>blockedHtml(name,diagBuyBlocked[j],diagSellBlocked[j])).join('')+'<h4>Independent condition pass counts</h4>'+diagNames.map((name,j)=>blockedHtml(name,diagBuy[j<3?j:j+1],diagSell[j<3?j:j+1])).join('')+'<p class="muted">Mandatory gates are the same seven checks used by the live engine (the 15M liquidity-zone context is informational, not a hard gate). Failure counts overlap: one candle can fail several gates. Combined-gate counts are the decisive diagnostic. Rules have not been loosened.</p>';
  }catch(e){status.textContent='Backtest unavailable: '+e.message;}
 }
 function showGlobalSignal(title,body,side){
