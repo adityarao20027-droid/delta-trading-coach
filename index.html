@@ -759,11 +759,11 @@ async function runMayankExperimental(){
   }else chosen=null;
   const trendBest=Math.max(count(trendBuy),count(trendSell)),sweepBest=Math.max(count(sweepBuyChecks),count(sweepSellChecks));
   put('mayankExpTrendScore',trendBest+' / 5');put('mayankExpSweepScore',sweepBest+' / 5');put('mayankExpPrice',Number(live).toLocaleString('en-US',{maximumFractionDigits:2}));
-  put('mayankExpDecision',decision);put('mayankExpDecision',''+decision);
+  put('mayankExpDecision',decision);
   const dec=$('mayankExpDecision');if(dec)dec.className='value '+(decision.startsWith('BUY')?'green':decision.startsWith('SELL')?'red':'amber');
   put('mayankExpType',chosen?chosen.type+' · '+chosen.reason:'No setup passed the mandatory filters; WAIT.');
   put('mayankExpEntry',entry===null?'—':entry.toFixed(2));put('mayankExpStop',stop===null?'—':stop.toFixed(2));put('mayankExpTarget',target===null?'—':target.toFixed(2));
-  const labels=['4H + 1H trend aligned','15M structure aligned','15M pullback near EMA20/50','5M EMA9/15 momentum','5M candle confirmation','Liquidity sweep detected','Reclaim / rejection candle','5M BOS / CHoCH confirmation','5M volume at least 1.2× recent average'];
+  const labels=['4H + 1H trend aligned','15M structure aligned','15M pullback near EMA20/50','5M EMA9/15 momentum','5M candle confirmation','Liquidity sweep detected','Reclaim / rejection candle','5M BOS / CHoCH confirmation','5M volume at least 1.2× recent average','Volume confirmation'];
   const chosenChecks=chosen?chosen.checks:null;
   const detail=chosen?chosenChecks.map((v,i)=>mayankExpRow(labels[chosen.type==='TREND PULLBACK'?i:(i+5)],v)).join(''):'<div class="feedrow"><span>Trend BUY</span><b>'+count(trendBuy)+'/5</b></div>'+trendBuy.map((v,i)=>mayankExpRow(labels[i],v)).join('')+'<div class="feedrow"><span>Trend SELL</span><b>'+count(trendSell)+'/5</b></div>'+trendSell.map((v,i)=>mayankExpRow(labels[i],v)).join('')+'<div class="feedrow"><span>Sweep BUY</span><b>'+count(sweepBuyChecks)+'/5</b></div>'+sweepBuyChecks.map((v,i)=>mayankExpRow(labels[i+5],v)).join('')+'<div class="feedrow"><span>Sweep SELL</span><b>'+count(sweepSellChecks)+'/5</b></div>'+sweepSellChecks.map((v,i)=>mayankExpRow(labels[i+5],v)).join('');
   html('mayankExpChecks',detail);
