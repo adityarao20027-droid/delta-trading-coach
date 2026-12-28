@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, HTMLResponse
 from fastapi.staticfiles import StaticFiles
 import httpx
 
@@ -26,7 +26,10 @@ app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 
 @app.get("/")
 async def home():
-    return FileResponse(ROOT / "index.html")
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    script = '<script src="/static/mayank-management.js?v=1"></script>'
+    html = html.replace("</body>", script + "</body>")
+    return HTMLResponse(html)
 
 @app.get("/manifest.webmanifest")
 async def manifest():
