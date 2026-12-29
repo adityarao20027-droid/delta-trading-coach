@@ -695,7 +695,7 @@ function evaluateMayankScalp(rows,livePrice,historical=false){
  const triggered=!!side&&Number.isFinite(Number(livePrice))&&(side===1?Number(livePrice)>=entry:Number(livePrice)<=entry);
  return {ready:true,rows:m5,h1,h4,m15,s1,s4,last,atr,fast:e5.fast,slow:e5.slow,e15,e5,swingHigh,swingLow,sweepSide,bullSweep,bearSweep,bull,bear,buyChecks,sellChecks,buyScore,sellScore,side,entry,stop,target,risk,triggered,livePrice,candleFresh,signal:side?(side===1?(triggered?'BUY':'BUY SETUP'):(triggered?'SELL':'SELL SETUP')):'WAIT'};
 }
-async async function runMayankAnalysis(){
+async function runMayankAnalysis(){
  if(mayankBusy)return;mayankBusy=true;$('mayankStatus').textContent='Loading completed 4H, 1H, 15m and 5m candles…';
  try{
   const symbol=$('symbol').value.trim().toUpperCase()||current;
