@@ -38,7 +38,9 @@ function renderAiFlow(x){
  set('fpAiAbsorption',absorb?'Possible absorption: high delta, limited price range':'No clear narrow-range absorption candidate',absorb?'amber':'muted');
  set('fpAiLarge',largest?largest.side.toUpperCase()+' · '+fmt(largest.size)+' contracts @ '+fmt(largest.p):'No large print observed',largest?.side==='buy'?'green':largest?.side==='sell'?'red':'muted');
  set('fpAiCvd',fmt(cvd)+' · '+(cvd>0?'positive since sample start':cvd<0?'negative since sample start':'flat'));
- const reaction=aggressionPriceReaction(trades,tf);\n set('fpAiReaction',reaction.label,reaction.kind==='bull'?'green':reaction.kind==='bear'?'red':reaction.kind==='buy_absorbed'?'amber':reaction.kind==='sell_absorbed'?'blue':'muted');\n const div=priceDeltaDivergence(trades,tf);
+ const reaction=aggressionPriceReaction(trades,tf);
+ set('fpAiReaction',reaction.label,reaction.kind==='bull'?'green':reaction.kind==='bear'?'red':reaction.kind==='buy_absorbed'?'amber':reaction.kind==='sell_absorbed'?'blue':'muted');
+ const div=priceDeltaDivergence(trades,tf);
  set('fpAiDivergence',div.label,div.kind==='bull'?'green':div.kind==='bear'?'red':'amber');
  const confirm=div.kind==='bull'?'Bullish price / negative-delta divergence candidate · wait for sweep / structure':div.kind==='bear'?'Bearish price / positive-delta divergence candidate · wait for sweep / structure':bs>=2&&x.d>0?'Bullish footprint pressure · wait for sweep / structure':ss>=2&&x.d<0?'Bearish footprint pressure · wait for sweep / structure':x.d>0?'Buy aggression only · not confirmed':x.d<0?'Sell aggression only · not confirmed':'No directional edge';
  set('fpAiConfirm',confirm,'amber');
