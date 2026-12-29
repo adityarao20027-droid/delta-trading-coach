@@ -27,7 +27,7 @@ app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 @app.get("/")
 async def home():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    script = '<script src="/static/mayank-management.js?v=1"></script>'
+    script = '<script src="/static/mayank-management.js?v=1"></script><script src="/static/mayank-footprint.js?v=1"></script>'
     html = html.replace("</body>", script + "</body>")
     return HTMLResponse(html)
 
@@ -63,6 +63,22 @@ async def tickers(symbol: str | None = None):
         return r.json()
     except httpx.HTTPError as e:
         raise HTTPException(502, f"Delta ticker API unavailable: {str(e)[:200]}")
+
+@app.get("/api/trades")
+async def public_trades(symbol: str = "BTCUSD"):
+    # Public recent executions only; no account-specific/user trade data.
+    symbol = symbol.upper().strip()
+    if not symbol or len(symbol) > 40 or not symbol.replace("-", "").isalnum():
+        raise HTTPException(400, "Invalid contract symbol.")
+    try:
+        r = await app.state.http.get(BASE + "/v2/trades/" + symbol)
+        r.raise_for_status()
+        return r.json()
+    except httpx.HTTPStatusError as e:
+        raise HTTPException(502, f"Delta public trades API error: HTTP {e.response.status_code}")
+    except httpx.HTTPError as e:
+        raise HTTPException(502, f"Delta public trades API unavailable: {str(e)[:180]}")
+
 
 @app.get("/api/candles")
 async def candles(symbol: str, resolution: str = "5m", start: int | None = None, end: int | None = None):
