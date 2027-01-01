@@ -27,7 +27,7 @@ app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
 @app.get("/")
 async def home():
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    script = '<script src="/static/mayank-management.js?v=1"></script><script src="/static/mayank-footprint.js?v=1"></script>'
+    script = '<script src="/static/mayank-management.js?v=1"></script><script src="/static/mayank-footprint.js?v=2"></script>'
     html = html.replace("</body>", script + "</body>")
     return HTMLResponse(html)
 
